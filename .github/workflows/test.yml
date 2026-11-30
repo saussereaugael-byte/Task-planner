@@ -10,6 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Dépôt en object-format sha256 : le fetch par SHA échoue ("couldn't find remote ref"),
+          # on fetch donc par nom de branche.
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
