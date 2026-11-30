@@ -1,0 +1,14 @@
+{
+  "name": "task-planner",
+  "version": "1.0.0",
+  "description": "Application mobile (PWA) de suivi de tâches Kanban : Maisons, Enfants, Voyage, Professionnel — connecteurs calendrier/mail, suggestions fiscales SCI et impôts, détection de voyages.",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}
