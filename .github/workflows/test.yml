@@ -8,6 +8,15 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # Le dépôt est en object-format sha256. actions/checkout remplace HOME par un
+      # dossier temporaire, donc la config "globale" ne s'applique pas : on injecte
+      # la config via l'env (héritée par git init/fetch du checkout).
+      GIT_CONFIG_COUNT: "2"
+      GIT_CONFIG_KEY_0: "extensions.objectformat"
+      GIT_CONFIG_VALUE_0: "sha256"
+      GIT_CONFIG_KEY_1: "core.repositoryformatversion"
+      GIT_CONFIG_VALUE_1: "1"
     steps:
       # Le dépôt est en object-format sha256 : le client git du runner doit être
       # configuré en sha256 avant le checkout, sinon "mismatched algorithms".
