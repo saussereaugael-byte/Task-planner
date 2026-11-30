@@ -9,10 +9,16 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
+      # Le dépôt est en object-format sha256 : le client git du runner doit être
+      # configuré en sha256 avant le checkout, sinon "mismatched algorithms".
+      - name: Configurer git du runner en sha256
+        run: |
+          git config --global core.repositoryformatversion 1
+          git config --global extensions.objectformat sha256
       - uses: actions/checkout@v4
         with:
-          # Dépôt en object-format sha256 : le fetch par SHA échoue ("couldn't find remote ref"),
-          # on fetch donc par nom de branche.
+          # Sur un dépôt sha256, le fetch direct par SHA échoue ("couldn't find remote ref") :
+          # on fetch par nom de branche.
           ref: ${{ github.head_ref || github.ref_name }}
       - uses: actions/setup-node@v4
         with:
