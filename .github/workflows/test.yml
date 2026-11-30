@@ -8,27 +8,16 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    env:
-      # Le dépôt est en object-format sha256. actions/checkout remplace HOME par un
-      # dossier temporaire, donc la config "globale" ne s'applique pas : on injecte
-      # la config via l'env (héritée par git init/fetch du checkout).
-      GIT_CONFIG_COUNT: "2"
-      GIT_CONFIG_KEY_0: "extensions.objectformat"
-      GIT_CONFIG_VALUE_0: "sha256"
-      GIT_CONFIG_KEY_1: "core.repositoryformatversion"
-      GIT_CONFIG_VALUE_1: "1"
     steps:
-      # Le dépôt est en object-format sha256 : le client git du runner doit être
-      # configuré en sha256 avant le checkout, sinon "mismatched algorithms".
-      - name: Configurer git du runner en sha256
+      # Le dépôt est en object-format sha256 : actions/checkout échoue avec
+      # "mismatched algorithms: client sha1; server sha256" (le git du runner reste
+      # en sha1). On télécharge donc les sources via l'API GitHub (tarball), sans git.
+      - name: Télécharger les sources
         run: |
-          git config --global core.repositoryformatversion 1
-          git config --global extensions.objectformat sha256
-      - uses: actions/checkout@v4
-        with:
-          # Sur un dépôt sha256, le fetch direct par SHA échoue ("couldn't find remote ref") :
-          # on fetch par nom de branche.
-          ref: ${{ github.head_ref || github.ref_name }}
+          curl -sL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -o /tmp/sources.tar.gz \
+            "https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.head_ref || github.ref_name }}"
+          tar -xzf /tmp/sources.tar.gz -C "$GITHUB_WORKSPACE" --strip-components=1
       - uses: actions/setup-node@v4
         with:
           node-version: 22
