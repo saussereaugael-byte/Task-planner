@@ -16,10 +16,19 @@ Application **mobile** (PWA installable sur Android/iOS, utilisable hors-ligne) 
 
 ```bash
 npm start          # http://127.0.0.1:4173  (aucune dépendance à installer)
-npm test           # 45 tests unitaires + API (node --test)
+npm test           # 52 tests unitaires + API (node --test)
 ```
 
 Ouvrir http://127.0.0.1:4173 sur téléphone (même réseau) ou dans le navigateur, puis « Ajouter à l'écran d'accueil » pour installer la PWA. Le serveur écoute par défaut sur `127.0.0.1` uniquement (`HOST`/`PORT` configurables).
+
+## Partage entre deux utilisateurs mobiles (couple) 👫
+
+- Chaque appareil a une **identité persistante** (générée au premier lancement, nom personnalisable dans ⚙️ « Nom de cet appareil »).
+- Une tâche créée avec la case **👫 Partager avec le couple** est marquée du symbole **👫 partagée** et devient visible/modifiable par tous les appareils **appartenant au même réseau VPN ou WiFi** au moment de la synchronisation.
+- Le **réseau** d'un appareil est déterminé automatiquement (sous-réseau /24 de son IP : même WiFi LAN ou même plage VPN), ou explicitement via le champ « Nom du réseau partagé VPN/WiFi » dans ⚙️ (utile si le VPN attribue des plages différentes).
+- **Synchronisation temps réel** : canal SSE (`GET /api/events`) — quand un utilisateur déplace/modifie/supprime une tâche (ou accepte une suggestion), les autres appareils du même réseau rafraîchissent leur Kanban instantanément. Les événements ne sont diffusés qu'aux appareils du même réseau.
+- **Droits** : tâche privée → propriétaire uniquement ; tâche partagée → tous les appareils du même réseau peuvent la modifier (sinon `403`).
+- Pour deux mobiles sur le même WiFi/VPN : lancer le serveur sur le réseau privé, ex. `HOST=0.0.0.0 PORT=4173 npm start` (à n'exposer que sur un réseau de confiance), puis ouvrir `http://<IP-du-serveur>:4173` sur chaque téléphone. En VPN, même principe via l'IP VPN du serveur.
 
 ## Connecteurs
 
@@ -36,12 +45,16 @@ Bouton **🔄** (ou `POST /api/sync`) : récupère les événements/calendrier e
 
 ## API (JSON)
 
-- `GET /api/state` — fenêtres, colonnes, tâches, suggestions en attente, réglages, connecteurs
-- `POST /api/tasks` · `PATCH /api/tasks/:id` · `DELETE /api/tasks/:id`
+- `GET /api/state` — fenêtres, colonnes, tâches visibles par l'appareil (own + partagées du même réseau), suggestions, réglages, `me` + `devices` du réseau
+- `POST /api/tasks` (body `{title, note?, board?, column?, due?, shared?}`) · `PATCH /api/tasks/:id` · `DELETE /api/tasks/:id`
+- `GET /api/events` — flux SSE `update` (temps réel, filtré par réseau)
+- `PATCH /api/me` — `{name}` (nom de l'appareil)
 - `POST /api/sync` — synchronisation connecteurs + génération des suggestions
-- `POST /api/suggestions/:key/accept` (body `{board?}`) · `POST /api/suggestions/:key/dismiss`
+- `POST /api/suggestions/:key/accept` (body `{board?, shared?}`) · `POST /api/suggestions/:key/dismiss`
 - `PATCH /api/settings` — `{departement, enfants, sciRegime}`
 - `GET /api/connectors`
+
+Toutes les routes API prennent l'en-tête `x-device-id` (identité appareil) et optionnellement `x-network` (nom du réseau VPN/WiFi ; sinon déduit du sous-réseau IP).
 
 Persistance : `data/db.json` (créé automatiquement, ignoré par git).
 

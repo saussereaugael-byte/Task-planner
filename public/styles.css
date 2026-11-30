@@ -37,7 +37,11 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
-.brand { font-weight: 700; font-size: 1.05rem; }
+.brand { font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.net-info { font-weight: 500; font-size: 0.68rem; color: var(--muted); }
+.chip.shared { background: #4a1d3a; color: #f9a8d4; }
+.field label.check { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--text); }
+.field label.check input { width: auto; }
 
 .actions { display: flex; gap: 6px; }
 

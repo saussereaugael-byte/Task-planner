@@ -11,14 +11,44 @@ const state = {
 
 const $ = (sel) => document.querySelector(sel);
 
+const deviceId = (() => {
+  let id = localStorage.getItem('tp-device-id');
+  if (!id) {
+    id = (crypto.randomUUID ? crypto.randomUUID() : `dev-${Math.random().toString(36).slice(2)}`);
+    localStorage.setItem('tp-device-id', id);
+  }
+  return id;
+})();
+let networkName = localStorage.getItem('tp-network') || '';
+
+function callerHeaders() {
+  return {
+    'Content-Type': 'application/json',
+    'x-device-id': deviceId,
+    'x-device-name': localStorage.getItem('tp-device-name') || '',
+    ...(networkName ? { 'x-network': networkName } : {}),
+  };
+}
+
 async function api(path, options = {}) {
   const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json' },
     ...options,
+    headers: { ...callerHeaders(), ...(options.headers || {}) },
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
   return body;
+}
+
+let sseTimer = null;
+function connectEvents() {
+  const q = `device=${encodeURIComponent(deviceId)}${networkName ? `&network=${encodeURIComponent(networkName)}` : ''}`;
+  const es = new EventSource(`/api/events?${q}`);
+  es.addEventListener('update', () => {
+    if (document.querySelector('.modal-backdrop') || state.dragging) return;
+    clearTimeout(sseTimer);
+    sseTimer = setTimeout(() => refresh().catch(() => {}), 250);
+  });
 }
 
 function toast(msg) {
@@ -88,6 +118,7 @@ function cardHtml(t) {
     <div class="title">${esc(t.title)}</div>
     ${t.note ? `<div class="note">${esc(t.note)}</div>` : ''}
     <div class="meta">
+      ${t.shared ? '<span class="chip shared" title="Tâche partagée avec les appareils du même réseau VPN/WiFi">👫 partagée</span>' : ''}
       ${due ? `<span class="chip due ${due.cls}">${due.label}</span>` : ''}
       ${src ? `<span class="chip src-${esc(t.source)}">${src}</span>` : ''}
     </div>
@@ -113,6 +144,12 @@ function renderKanban() {
     </section>`;
   }).join('');
   main.querySelectorAll('.card').forEach(bindCard);
+  const net = $('#net-info');
+  if (net && state.me) {
+    const others = (state.devices || []).filter((d) => d.id !== deviceId).length;
+    net.textContent = `🌐 ${state.me.network} · 👥 ${others + 1} appareil(s)`;
+    net.title = `Réseau VPN/WiFi : ${state.me.network}\nAppareils : ${(state.devices || []).map((d) => d.name).join(', ')}`;
+  }
   main.querySelectorAll('.column-body').forEach((body) => {
     body.addEventListener('dragover', (e) => e.preventDefault());
   });
@@ -183,6 +220,7 @@ function bindDrag(card) {
     startX = e.clientX;
     startY = e.clientY;
     dragging = false;
+    state.dragging = true;
     card.setPointerCapture(e.pointerId);
   });
 
@@ -210,6 +248,7 @@ function bindDrag(card) {
   card.addEventListener('pointerup', async (e) => {
     if (!dragging) return;
     card.classList.remove('dragging');
+    state.dragging = false;
     const el = document.elementFromPoint(e.clientX, e.clientY);
     const body = el && el.closest('.column-body');
     targetBody?.querySelector('.drop-hint')?.remove();
@@ -229,6 +268,7 @@ function bindDrag(card) {
 
   card.addEventListener('pointercancel', () => {
     card.classList.remove('dragging');
+    state.dragging = false;
     targetBody?.querySelector('.drop-hint')?.remove();
   });
 }
@@ -260,6 +300,10 @@ function openTaskModal(task = null) {
       <select id="f-board">
         ${state.boards.map((b) => `<option value="${b.id}" ${task && task.board === b.id || (!task && b.id === state.activeBoard) ? 'selected' : ''}>${b.emoji} ${esc(b.label)}</option>`).join('')}
       </select></div>
+    <div class="field"><label class="check">
+      <input type="checkbox" id="f-shared" ${task?.shared ? 'checked' : ''}>
+      👫 Partager avec le couple (visible par les appareils sur le même réseau VPN/WiFi)
+    </label></div>
     <div class="row">
       <button class="btn btn-ghost" id="f-cancel">Annuler</button>
       <button class="btn btn-primary" id="f-save">${isEdit ? 'Enregistrer' : 'Ajouter'}</button>
@@ -272,6 +316,7 @@ function openTaskModal(task = null) {
       note: modal.querySelector('#f-note').value,
       due: modal.querySelector('#f-due').value || null,
       board: modal.querySelector('#f-board').value,
+      shared: modal.querySelector('#f-shared').checked,
     };
     try {
       if (isEdit) {
@@ -292,6 +337,10 @@ function openSettingsModal() {
   const s = state.settings;
   const modal = openModal(`
     <h2>⚙️ Réglages</h2>
+    <div class="field"><label>Nom de cet appareil (vu par les autres sur le même réseau)</label>
+      <input id="s-devname" value="${esc(localStorage.getItem('tp-device-name') || '')}" placeholder="Téléphone de Gaël"></div>
+    <div class="field"><label>Nom du réseau partagé VPN/WiFi (laisser vide pour détection auto par sous-réseau IP)</label>
+      <input id="s-network" value="${esc(networkName)}" placeholder="ex : VPN-Maison ou WiFi-Box"></div>
     <div class="field"><label>Département (pour les échéances de déclaration de revenus)</label>
       <input id="s-dept" value="${esc(s.departement || '')}" inputmode="numeric" placeholder="75"></div>
     <div class="field"><label>Prénoms des enfants (séparés par des virgules — ex : Armand)</label>
@@ -306,6 +355,10 @@ function openSettingsModal() {
       <button class="btn btn-primary" id="s-save">Enregistrer</button>
     </div>
     <ul class="connectors">
+      <strong>Appareils sur ce réseau (${esc(state.me?.network || '')})</strong>
+      ${(state.devices || []).map((d) => `<li>${d.id === deviceId ? '📱' : '👤'} ${esc(d.name)} ${d.id === deviceId ? '(vous)' : ''}</li>`).join('') || '<li>vous seul pour le moment</li>'}
+    </ul>
+    <ul class="connectors">
       <strong>Connecteurs</strong>
       ${state.connectors.map((c) => `<li>${esc(c.label)} — <span class="status-${esc(c.status)}">${c.status === 'active' ? 'connecté' : 'non configuré'}</span>${c.hint ? `<br><small>${esc(c.hint)}</small>` : ''}</li>`).join('')}
     </ul>
@@ -313,6 +366,11 @@ function openSettingsModal() {
   `);
   modal.querySelector('#s-cancel').addEventListener('click', closeModal);
   modal.querySelector('#s-save').addEventListener('click', async () => {
+    const devName = modal.querySelector('#s-devname').value.trim();
+    networkName = modal.querySelector('#s-network').value.trim();
+    localStorage.setItem('tp-device-name', devName);
+    localStorage.setItem('tp-network', networkName);
+    await api('/api/me', { method: 'PATCH', body: JSON.stringify({ name: devName }) });
     await api('/api/settings', {
       method: 'PATCH',
       body: JSON.stringify({
@@ -345,6 +403,9 @@ function renderSuggestions() {
         <select class="s-board">
           ${state.boards.map((b) => `<option value="${b.id}" ${b.id === s.board ? 'selected' : ''}>${b.emoji} ${esc(b.label)}</option>`).join('')}
         </select>
+        <label class="check" style="font-size:0.75rem;color:var(--muted)">
+          <input type="checkbox" class="s-shared" checked> 👫 partagée
+        </label>
       </div>
       <div class="row">
         <button class="btn btn-primary" data-act="accept">Ajouter</button>
@@ -355,9 +416,10 @@ function renderSuggestions() {
   list.querySelectorAll('.suggestion').forEach((el) => {
     el.querySelector('[data-act="accept"]').addEventListener('click', async () => {
       const board = el.querySelector('.s-board').value;
+      const shared = el.querySelector('.s-shared').checked;
       await api(`/api/suggestions/${encodeURIComponent(el.dataset.key)}/accept`, {
         method: 'POST',
-        body: JSON.stringify({ board }),
+        body: JSON.stringify({ board, shared }),
       });
       await refresh();
       toast('Suggestion ajoutée au tableau');
@@ -393,4 +455,4 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 
-refresh().catch((err) => toast(err.message));
+refresh().then(() => connectEvents()).catch((err) => toast(err.message));

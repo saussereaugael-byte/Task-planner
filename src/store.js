@@ -19,11 +19,20 @@ export class Store {
 
   load() {
     try {
-      return JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      const d = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      return {
+        tasks: [],
+        suggestions: {},
+        devices: {},
+        settings: { ...DEFAULT_SETTINGS },
+        meta: { lastSync: null },
+        ...d,
+      };
     } catch {
       return {
         tasks: [],
         suggestions: {},
+        devices: {},
         settings: { ...DEFAULT_SETTINGS },
         meta: { lastSync: null },
       };
@@ -57,13 +66,49 @@ export class Store {
     return next;
   }
 
-  listTasks(filter = {}) {
-    return this.data.tasks.filter(
-      (t) => (!filter.board || t.board === filter.board),
-    );
+  registerDevice({ deviceId, name, network }) {
+    const existing = this.data.devices[deviceId] || {};
+    const next = {
+      id: deviceId,
+      name: name || existing.name || deviceId.slice(0, 8),
+      network: network || existing.network || 'local',
+      lastSeen: new Date().toISOString(),
+    };
+    if (JSON.stringify(existing) !== JSON.stringify(next)) {
+      this.data.devices[deviceId] = next;
+      this.save();
+    }
+    return next;
   }
 
-  createTask(input) {
+  setDeviceName(deviceId, name) {
+    const d = this.data.devices[deviceId];
+    if (d && name) {
+      d.name = name;
+      this.save();
+    }
+    return d;
+  }
+
+  devicesOnNetwork(network) {
+    return Object.values(this.data.devices).filter((d) => d.network === network);
+  }
+
+  canSee(task, caller) {
+    if (!task.ownerId) return true;
+    if (task.ownerId === caller.deviceId) return true;
+    return Boolean(task.shared) && task.network === caller.network;
+  }
+
+  canModify(task, caller) {
+    return this.canSee(task, caller);
+  }
+
+  listTasks(caller) {
+    return this.data.tasks.filter((t) => this.canSee(t, caller));
+  }
+
+  createTask(input, caller = { deviceId: 'anon', network: 'local' }) {
     const task = {
       id: crypto.randomUUID(),
       title: String(input.title || '').trim(),
@@ -72,6 +117,9 @@ export class Store {
       column: COLUMNS.some((c) => c.id === input.column) ? input.column : 'todo',
       due: input.due || null,
       source: input.source || 'manuel',
+      shared: Boolean(input.shared),
+      ownerId: caller.deviceId,
+      network: caller.network,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -81,15 +129,17 @@ export class Store {
     return task;
   }
 
-  updateTask(id, patch) {
+  updateTask(id, patch, caller = { deviceId: 'anon', network: 'local' }) {
     const task = this.data.tasks.find((t) => t.id === id);
     if (!task) throw httpError(404, 'Tâche introuvable');
+    if (!this.canModify(task, caller)) throw httpError(403, 'Tâche non partagée avec votre réseau');
     if (patch.title !== undefined) {
       const title = String(patch.title).trim();
       if (!title) throw httpError(400, 'Le titre est obligatoire');
       task.title = title;
     }
     if (patch.note !== undefined) task.note = String(patch.note);
+    if (patch.shared !== undefined) task.shared = Boolean(patch.shared);
     if (patch.board !== undefined) {
       if (!BOARDS.some((b) => b.id === patch.board)) throw httpError(400, 'Fenêtre inconnue');
       task.board = patch.board;
@@ -104,9 +154,11 @@ export class Store {
     return task;
   }
 
-  deleteTask(id) {
-    const i = this.data.tasks.findIndex((t) => t.id === id);
-    if (i === -1) throw httpError(404, 'Tâche introuvable');
+  deleteTask(id, caller = { deviceId: 'anon', network: 'local' }) {
+    const task = this.data.tasks.find((t) => t.id === id);
+    if (!task) throw httpError(404, 'Tâche introuvable');
+    if (!this.canModify(task, caller)) throw httpError(403, 'Tâche non partagée avec votre réseau');
+    const i = this.data.tasks.indexOf(task);
     const [removed] = this.data.tasks.splice(i, 1);
     this.save();
     return removed;
@@ -132,18 +184,22 @@ export class Store {
     return Object.values(this.data.suggestions).filter((s) => s.status === status);
   }
 
-  acceptSuggestion(key, overrides = {}) {
+  acceptSuggestion(key, overrides = {}, caller = { deviceId: 'anon', network: 'local' }) {
     const s = this.data.suggestions[key];
     if (!s) throw httpError(404, 'Suggestion introuvable');
     if (s.status === 'accepted') return { suggestion: s, task: null };
-    const task = this.createTask({
-      title: s.title,
-      note: s.note,
-      board: overrides.board || s.board,
-      column: overrides.column || 'todo',
-      due: s.due || null,
-      source: s.source,
-    });
+    const task = this.createTask(
+      {
+        title: s.title,
+        note: s.note,
+        board: overrides.board || s.board,
+        column: overrides.column || 'todo',
+        due: s.due || null,
+        source: s.source,
+        shared: overrides.shared !== undefined ? Boolean(overrides.shared) : true,
+      },
+      caller,
+    );
     s.status = 'accepted';
     s.taskId = task.id;
     this.save();
