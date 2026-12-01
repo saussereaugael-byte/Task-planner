@@ -1,4 +1,4 @@
-const CACHE = 'task-planner-v1';
+const CACHE = 'task-planner-v2';
 const ASSETS = [
   '/',
   '/index.html',

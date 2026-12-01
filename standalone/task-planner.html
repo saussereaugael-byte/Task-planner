@@ -437,6 +437,8 @@ body {
       { id: 'mail-sim', type: 'mail', label: 'Boîte mail (démonstration embarquée)', provider: 'simulation', status: 'active' },
       { id: 'google-calendar', type: 'calendar', label: 'Google Calendar', provider: 'google', status: 'not-configured', hint: 'mode local : la connexion Google nécessite le serveur (npm start)' },
       { id: 'gmail', type: 'mail', label: 'Gmail', provider: 'google', status: 'not-configured', hint: 'mode local : la connexion Gmail nécessite le serveur (npm start)' },
+      { id: 'outlook-calendar', type: 'calendar', label: 'Outlook Calendar', provider: 'microsoft', status: 'not-configured', hint: 'mode local : la connexion Outlook nécessite le serveur (npm start)' },
+      { id: 'outlook-mail', type: 'mail', label: 'Outlook Mail', provider: 'microsoft', status: 'not-configured', hint: 'mode local : la connexion Outlook Mail nécessite le serveur (npm start)' },
     ];
   }
 
@@ -584,8 +586,8 @@ body {
       return { ...me, name: body.name || me.name };
     }
 
-    if (path.startsWith('/api/connectors/google')) {
-      throw httpish(503, 'Mode local : la connexion Google Calendar/Gmail nécessite le serveur (npm start dans Termux)');
+    if (path.startsWith('/api/connectors/google') || path.startsWith('/api/connectors/microsoft')) {
+      throw httpish(503, 'Mode local : la connexion Google/Outlook (Calendar + Mail) nécessite le serveur (npm start dans Termux)');
     }
 
     throw httpish(404, 'Route inconnue en mode local');
@@ -1519,12 +1521,34 @@ function openTaskModal(task = null) {
   });
 }
 
-function googleStatusText() {
-  const g = (state.connectors || []).find((c) => c.provider === 'google');
-  if (!g) return '';
-  if (g.status === 'authorized') return '✅ Connecté (calendar.readonly + gmail.readonly)';
-  if (g.status === 'awaiting-auth') return '⏳ Client OAuth configuré — autorisation en attente';
-  return '⚠️ Non configuré : définis GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (voir README)';
+const PROVIDERS = {
+  google: { label: 'Google', scopes: 'calendar.readonly + gmail.readonly', title: 'Google Calendar &amp; Gmail' },
+  microsoft: { label: 'Outlook', scopes: 'Calendars.Read + Mail.Read', title: 'Outlook Calendar &amp; Outlook Mail' },
+};
+
+function providerStatusText(provider) {
+  const c = (state.connectors || []).find((x) => x.provider === provider);
+  if (!c) return '';
+  if (c.status === 'authorized') return `✅ Connecté (${PROVIDERS[provider].scopes})`;
+  if (c.status === 'awaiting-auth') return '⏳ Client OAuth configuré — autorisation en attente';
+  return `⚠️ Non configuré : définis les identifiants ${provider === 'google' ? 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET' : 'MICROSOFT_CLIENT_ID / MICROSOFT_CLIENT_SECRET'} (voir README)`;
+}
+
+function providerBlock(provider) {
+  const p = PROVIDERS[provider];
+  return `
+    <div class="field">
+      <label>${p.title} (lecture seule)</label>
+      <div id="${provider}-status" style="font-size:0.8rem;color:var(--muted);margin-bottom:6px">${providerStatusText(provider)}</div>
+      <div class="row" style="margin-bottom:6px">
+        <button class="btn btn-ghost" id="btn-${provider}-auth">🔗 Autoriser ${p.label} sur cet appareil</button>
+      </div>
+      <div class="row">
+        <input id="${provider}-code" placeholder="ou coller ici le ?code=… (autre appareil)" style="flex:1;background:var(--panel-2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px;font-size:0.8rem">
+        <button class="btn btn-primary" id="btn-${provider}-code">Enregistrer</button>
+      </div>
+      <small style="color:var(--muted)">L'URL d'autorisation doit être ouverte dans le navigateur du même appareil que le serveur (callback 127.0.0.1). Sinon, colle le code.</small>
+    </div>`;
 }
 
 function openSettingsModal() {
@@ -1541,18 +1565,8 @@ function openSettingsModal() {
       <button class="btn btn-ghost" id="s-cancel">Annuler</button>
       <button class="btn btn-primary" id="s-save">Enregistrer</button>
     </div>
-    <div class="field">
-      <label>Google Calendar &amp; Gmail (lecture seule)</label>
-      <div id="google-status" style="font-size:0.8rem;color:var(--muted);margin-bottom:6px">${googleStatusText()}</div>
-      <div class="row" style="margin-bottom:6px">
-        <button class="btn btn-ghost" id="btn-google-auth">🔗 Autoriser Google sur cet appareil</button>
-      </div>
-      <div class="row">
-        <input id="google-code" placeholder="ou coller ici le ?code=… (autre appareil)" style="flex:1;background:var(--panel-2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px;font-size:0.8rem">
-        <button class="btn btn-primary" id="btn-google-code">Enregistrer</button>
-      </div>
-      <small style="color:var(--muted)">L'URL d'autorisation doit être ouverte dans le navigateur du même appareil que le serveur (callback 127.0.0.1). Sinon, colle le code.</small>
-    </div>
+    ${providerBlock('google')}
+    ${providerBlock('microsoft')}
     <ul class="connectors">
       <strong>Appareils sur ce réseau (${esc(state.me?.network || '')})</strong>
       ${(state.devices || []).map((d) => `<li>${d.id === deviceId ? '📱' : '👤'} ${esc(d.name)} ${d.id === deviceId ? '(vous)' : ''}</li>`).join('') || '<li>vous seul pour le moment</li>'}
@@ -1564,27 +1578,29 @@ function openSettingsModal() {
     ${state.lastSync ? `<p style="color:var(--muted);font-size:0.75rem">Dernière synchronisation : ${new Date(state.lastSync).toLocaleString('fr-FR')}</p>` : ''}
   `);
   modal.querySelector('#s-cancel').addEventListener('click', closeModal);
-  modal.querySelector('#btn-google-auth').addEventListener('click', async () => {
-    try {
-      const r = await api('/api/connectors/google/auth');
-      window.open(r.url, '_blank');
-      toast('Autorise Google dans l’onglet ouvert, puis reviens ici et fais 🔄');
-    } catch (err) {
-      alert(err.message);
-    }
-  });
-  modal.querySelector('#btn-google-code').addEventListener('click', async () => {
-    const code = modal.querySelector('#google-code').value.trim();
-    try {
-      await api('/api/connectors/google/code', { method: 'POST', body: JSON.stringify({ code }) });
-      toast('✅ Google connecté');
-      closeModal();
-      await refresh();
-      await syncNow();
-    } catch (err) {
-      alert(err.message);
-    }
-  });
+  for (const provider of Object.keys(PROVIDERS)) {
+    modal.querySelector(`#btn-${provider}-auth`).addEventListener('click', async () => {
+      try {
+        const r = await api(`/api/connectors/${provider}/auth`);
+        window.open(r.url, '_blank');
+        toast(`Autorise ${PROVIDERS[provider].label} dans l’onglet ouvert, puis reviens ici et fais 🔄`);
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+    modal.querySelector(`#btn-${provider}-code`).addEventListener('click', async () => {
+      const code = modal.querySelector(`#${provider}-code`).value.trim();
+      try {
+        await api(`/api/connectors/${provider}/code`, { method: 'POST', body: JSON.stringify({ code }) });
+        toast(`✅ ${PROVIDERS[provider].label} connecté`);
+        closeModal();
+        await refresh();
+        await syncNow();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  }
   modal.querySelector('#s-save').addEventListener('click', async () => {
     const devName = modal.querySelector('#s-devname').value.trim();
     networkName = modal.querySelector('#s-network').value.trim();
@@ -1655,7 +1671,12 @@ async function syncNow() {
   try {
     const res = await api('/api/sync', { method: 'POST', body: '{}' });
     await refresh();
-    toast(res.added > 0 ? `${res.added} nouvelle(s) suggestion(s)` : 'Déjà à jour');
+    if (res.warnings && res.warnings.length) {
+      toast(`⚠️ ${res.warnings.join(' · ')} — repli sur les données de démonstration`);
+    } else {
+      const src = res.sources ? ` (${res.sources.calendar} / ${res.sources.mail})` : '';
+      toast(res.added > 0 ? `${res.added} nouvelle(s) suggestion(s)${src}` : `Déjà à jour${src}`);
+    }
   } catch (err) {
     toast(err.message);
   } finally {

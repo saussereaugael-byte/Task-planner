@@ -50,6 +50,10 @@ Transférer ce fichier sur le téléphone (téléchargement, cloud, mail…) et 
 | Mail (démonstration) | actif | idem |
 | Google Calendar | voir ci-dessous | OAuth 2.0 réel (lecture seule) |
 | Gmail | voir ci-dessous | OAuth 2.0 réel (lecture seule) |
+| Outlook Calendar | voir ci-dessous | OAuth 2.0 Microsoft (lecture seule) |
+| Outlook Mail | voir ci-dessous | OAuth 2.0 Microsoft (lecture seule) |
+
+Si au moins un connecteur réel (Google et/ou Outlook) est autorisé, la synchro 🔄 agrège **tous** les fournisseurs autorisés (calendriers et/ou mails). Sinon, elle retombe sur les données de démonstration. `POST /api/sync` renvoie désormais `sources: {calendar, mail}` (ex : `google`, `microsoft`, `google+microsoft`, `simulation`) et `warnings` : si un fournisseur autorisé échoue (token expiré, API désactivée…), la synchro le signale explicitement et retombe sur la démonstration pour cette source — plus de repli silencieux.
 
 Les connecteurs de démonstration injectent : *Rdv Dentiste Armand*, réunion client, contrôle technique, réunion de parents, rdv banque, un mail de confirmation de **vol Paris – Rome** (détecté comme voyage à venir), un mail de syndic et un devis client avec échéance.
 
@@ -65,6 +69,17 @@ Bouton **🔄** (ou `POST /api/sync`) : récupère les événements calendrier e
 
 Les tokens sont stockés dans `data/google-tokens.json` (permissions `0600`, ignoré par git, jamais journalisés). Routes : `GET /api/connectors/google/auth`, `POST /api/connectors/google/code`.
 
+## Connecteurs Microsoft / Outlook réels (Calendar + Mail, lecture seule)
+
+Pour un compte **Outlook.com / Hotmail / Office 365 / Exchange** (Microsoft Graph) :
+
+1. **Portail Azure** (entra.microsoft.com → *Inscriptions d'applications* → *Nouvelle inscription*) : créer une application (type **Application web**) → ajouter l'URI de redirection `http://127.0.0.1:8788/callback` → créer un **secret client** → ajouter les permissions déléguées **API Microsoft Graph** `Calendars.Read` et `Mail.Read` (consentement admin non requis pour un compte personnel).
+2. Copier l'**Application (client) ID** et le **secret client** dans `.env` : `MICROSOFT_CLIENT_ID` et `MICROSOFT_CLIENT_SECRET` (voir `.env.example`), puis relancer `npm start`.
+3. Dans l'app : ⚙️ → **« 🔗 Autoriser Outlook sur cet appareil »** → ouvrir l'URL dans le navigateur **du même appareil que le serveur** (callback loopback `127.0.0.1:8788`) → se connecter avec le compte Microsoft → autoriser → l'app affiche « Outlook connecté ». Depuis un autre appareil, colle le `?code=…` dans le champ prévu (`POST /api/connectors/microsoft/code`).
+4. **🔄 Synchroniser** : les vrais événements Outlook Calendar et les vrais mails Outlook alimentent les suggestions.
+
+Les tokens sont stockés dans `data/microsoft-tokens.json` (permissions `0600`, ignoré par git). Routes : `GET /api/connectors/microsoft/auth`, `POST /api/connectors/microsoft/code`.
+
 ## API (JSON)
 
 - `GET /api/state` — fenêtres, colonnes, tâches visibles par l'appareil (own + partagées du même réseau), suggestions, réglages, `me` + `devices` du réseau
@@ -74,7 +89,7 @@ Les tokens sont stockés dans `data/google-tokens.json` (permissions `0600`, ign
 - `POST /api/sync` — synchronisation connecteurs + génération des suggestions
 - `POST /api/suggestions/:key/accept` (body `{board?, shared?}`) · `POST /api/suggestions/:key/dismiss`
 - `PATCH /api/settings` — `{enfants, defaultBoard}`
-- `GET /api/connectors` · `GET /api/connectors/google/auth` · `POST /api/connectors/google/code {code}`
+- `GET /api/connectors` · `GET /api/connectors/google/auth` · `POST /api/connectors/google/code {code}` · `GET /api/connectors/microsoft/auth` · `POST /api/connectors/microsoft/code {code}`
 
 Toutes les routes API prennent l'en-tête `x-device-id` (identité appareil) et optionnellement `x-network` (nom du réseau VPN/WiFi ; sinon déduit du sous-réseau IP).
 
@@ -95,9 +110,10 @@ src/
     travel.js          détection de voyage à venir + tâches (repas, activités, check-in…)
     suggestions.js     orchestrateur (dédup par clé, fenêtre temporelle)
   connectors/
-    index.js           registre des connecteurs + statut
+    index.js           registre des connecteurs + statut + agrégation multi-fournisseurs
     simulated.js       fournisseurs de démonstration (données fraîches à chaque synchro)
     google.js          OAuth 2.0 (auth URL, échange de code, refresh) + API Calendar/Gmail en lecture
+    microsoft.js       OAuth 2.0 Microsoft (auth URL, échange de code, refresh) + Microsoft Graph Calendar/Mail en lecture
 public/                PWA mobile (HTML/CSS/JS vanilla) : Kanban tactile, panneau 💡, réglages
 test/                  tests node:test (moteur + API)
 ```

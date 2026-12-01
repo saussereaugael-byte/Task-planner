@@ -13,6 +13,7 @@ import {
   fetchMailMessages,
 } from './connectors/index.js';
 import * as google from './connectors/google.js';
+import * as microsoft from './connectors/microsoft.js';
 import { Store, httpError } from './store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -106,12 +107,37 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
   const store = new Store(dataDir);
   const ctx = createConnectorContext({ dataDir });
   const sseClients = new Set();
-  const pendingStates = new Set();
-  let oauthListener = null;
+  const pendingStates = { google: new Set(), microsoft: new Set() };
+  const oauthListeners = { google: null, microsoft: null };
 
-  function ensureOauthListener() {
-    if (oauthListener || !google.googleConfigured()) return oauthListener;
-    oauthListener = http.createServer(async (req, res) => {
+  const OAUTH_PROVIDERS = {
+    google: {
+      label: 'Google',
+      envHint: 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET non définis (voir README, section Google)',
+      configured: () => google.googleConfigured(),
+      port: () => google.OAUTH_PORT,
+      redirectUri: () => google.redirectUri(),
+      buildAuthUrl: (state) => google.buildAuthUrl(state),
+      exchangeCode: (code) => google.exchangeCode(dataDir, code),
+      successMsg: 'Calendar (lecture) et Gmail (lecture) sont autorisés. Lance une synchronisation 🔄.',
+    },
+    microsoft: {
+      label: 'Microsoft / Outlook',
+      envHint: 'MICROSOFT_CLIENT_ID / MICROSOFT_CLIENT_SECRET non définis (voir README, section Microsoft)',
+      configured: () => microsoft.microsoftConfigured(),
+      port: () => microsoft.OAUTH_PORT,
+      redirectUri: () => microsoft.redirectUri(),
+      buildAuthUrl: (state) => microsoft.buildAuthUrl(state),
+      exchangeCode: (code) => microsoft.exchangeCode(dataDir, code),
+      successMsg: 'Outlook Calendar et Outlook Mail (lecture) sont autorisés. Lance une synchronisation 🔄.',
+    },
+  };
+
+  function ensureOauthListener(kind) {
+    const prov = OAUTH_PROVIDERS[kind];
+    if (oauthListeners[kind] || !prov.configured()) return oauthListeners[kind];
+    const pending = pendingStates[kind];
+    const listener = http.createServer(async (req, res) => {
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname !== '/callback') {
         res.writeHead(404).end('not found');
@@ -130,23 +156,24 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
         html('Autorisation refusée', error);
         return;
       }
-      if (!code || !pendingStates.has(state)) {
+      if (!code || !pending.has(state)) {
         html('Code invalide', 'Le code ou l’état est invalide. Relance l’autorisation depuis Task Planner.');
         return;
       }
-      pendingStates.delete(state);
+      pending.delete(state);
       try {
-        await google.exchangeCode(dataDir, code);
-        html('✅ Google connecté', 'Calendar (lecture) et Gmail (lecture) sont autorisés. Lance une synchronisation 🔄.');
+        await prov.exchangeCode(code);
+        html(`✅ ${prov.label} connecté`, prov.successMsg);
       } catch (err) {
         html('❌ Échec de l’échange du code', String(err.message));
       }
     });
-    oauthListener.unref();
-    oauthListener.listen(google.OAUTH_PORT, '127.0.0.1', () => {
-      console.log(`[oauth] callback local sur http://127.0.0.1:${google.OAUTH_PORT}/callback`);
+    listener.unref();
+    listener.listen(prov.port(), '127.0.0.1', () => {
+      console.log(`[oauth] callback ${kind} sur http://127.0.0.1:${prov.port()}/callback`);
     });
-    return oauthListener;
+    oauthListeners[kind] = listener;
+    return listener;
   }
 
   const ping = setInterval(() => {
@@ -185,12 +212,12 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
 
   async function sync(caller) {
     const now = new Date();
-    const events = await fetchCalendarEvents(ctx, now);
-    const messages = await fetchMailMessages(ctx, now);
+    const cal = await fetchCalendarEvents(ctx, now);
+    const mail = await fetchMailMessages(ctx, now);
     const suggestions = buildSuggestions({
       now,
-      events,
-      messages,
+      events: cal.events,
+      messages: mail.messages,
       settings: store.settings,
     });
     const added = store.upsertSuggestions(suggestions);
@@ -201,6 +228,8 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
       pending: store.listSuggestions('pending').length,
       lastSync: store.data.meta.lastSync,
       connectors: connectorStatus(ctx),
+      sources: { calendar: cal.source, mail: mail.source },
+      warnings: [...cal.warnings, ...mail.warnings],
     };
   }
 
@@ -248,31 +277,32 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
         return sendJson(res, 200, { connectors: connectorStatus(ctx) });
       }
 
-      if (p === '/api/connectors/google/auth' && req.method === 'GET') {
-        if (!google.googleConfigured()) {
-          throw httpError(503, 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET non définis (voir README, section Google)');
+      const connectorMatch = p.match(/^\/api\/connectors\/(google|microsoft)\/(auth|code)$/);
+      if (connectorMatch) {
+        const [, kind, action] = connectorMatch;
+        const prov = OAUTH_PROVIDERS[kind];
+        if (!prov.configured()) {
+          throw httpError(503, prov.envHint);
         }
-        ensureOauthListener();
-        const state = crypto.randomUUID();
-        pendingStates.add(state);
-        return sendJson(res, 200, {
-          url: google.buildAuthUrl(state),
-          redirectUri: google.redirectUri(),
-          note: 'Ouvre cette URL dans le navigateur DU MÊME appareil que le serveur (callback 127.0.0.1). '
-            + 'Sur un autre appareil, colle le paramètre ?code= de l’URL affichée dans « Coller le code ».',
-        });
-      }
-
-      if (p === '/api/connectors/google/code' && req.method === 'POST') {
-        if (!google.googleConfigured()) {
-          throw httpError(503, 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET non définis (voir README, section Google)');
+        if (action === 'auth' && req.method === 'GET') {
+          ensureOauthListener(kind);
+          const state = crypto.randomUUID();
+          pendingStates[kind].add(state);
+          return sendJson(res, 200, {
+            url: prov.buildAuthUrl(state),
+            redirectUri: prov.redirectUri(),
+            note: 'Ouvre cette URL dans le navigateur DU MÊME appareil que le serveur (callback 127.0.0.1). '
+              + 'Sur un autre appareil, colle le paramètre ?code= de l’URL affichée dans « Coller le code ».',
+          });
         }
-        const body = await readBody(req);
-        const code = String(body.code || '').trim();
-        if (!code) throw httpError(400, 'Paramètre "code" requis');
-        await google.exchangeCode(dataDir, code);
-        broadcast(caller.network, { type: 'connectors', at: new Date().toISOString() });
-        return sendJson(res, 200, { ok: true, authorized: true });
+        if (action === 'code' && req.method === 'POST') {
+          const body = await readBody(req);
+          const code = String(body.code || '').trim();
+          if (!code) throw httpError(400, 'Paramètre "code" requis');
+          await prov.exchangeCode(code);
+          broadcast(caller.network, { type: 'connectors', at: new Date().toISOString() });
+          return sendJson(res, 200, { ok: true, authorized: true });
+        }
       }
 
       if (p === '/api/sync' && req.method === 'POST') {

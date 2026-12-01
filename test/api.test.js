@@ -141,3 +141,14 @@ test('route API inconnue → 404 JSON', async () => {
   assert.equal(status, 404);
   assert.ok(body.error);
 });
+
+test('POST /api/sync renvoie sources + warnings (démonstration sans connecteur réel)', async () => {
+  const { status, body } = await call('/api/sync', { method: 'POST', body: '{}' });
+  assert.equal(status, 200);
+  assert.equal(body.sources.calendar, 'simulation');
+  assert.equal(body.sources.mail, 'simulation');
+  assert.deepEqual(body.warnings, []);
+  const ids = body.connectors.map((c) => c.id);
+  assert.ok(ids.includes('google-calendar') && ids.includes('gmail'));
+  assert.ok(ids.includes('outlook-calendar') && ids.includes('outlook-mail'));
+});

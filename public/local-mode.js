@@ -41,6 +41,8 @@
       { id: 'mail-sim', type: 'mail', label: 'Boîte mail (démonstration embarquée)', provider: 'simulation', status: 'active' },
       { id: 'google-calendar', type: 'calendar', label: 'Google Calendar', provider: 'google', status: 'not-configured', hint: 'mode local : la connexion Google nécessite le serveur (npm start)' },
       { id: 'gmail', type: 'mail', label: 'Gmail', provider: 'google', status: 'not-configured', hint: 'mode local : la connexion Gmail nécessite le serveur (npm start)' },
+      { id: 'outlook-calendar', type: 'calendar', label: 'Outlook Calendar', provider: 'microsoft', status: 'not-configured', hint: 'mode local : la connexion Outlook nécessite le serveur (npm start)' },
+      { id: 'outlook-mail', type: 'mail', label: 'Outlook Mail', provider: 'microsoft', status: 'not-configured', hint: 'mode local : la connexion Outlook Mail nécessite le serveur (npm start)' },
     ];
   }
 
@@ -188,8 +190,8 @@
       return { ...me, name: body.name || me.name };
     }
 
-    if (path.startsWith('/api/connectors/google')) {
-      throw httpish(503, 'Mode local : la connexion Google Calendar/Gmail nécessite le serveur (npm start dans Termux)');
+    if (path.startsWith('/api/connectors/google') || path.startsWith('/api/connectors/microsoft')) {
+      throw httpish(503, 'Mode local : la connexion Google/Outlook (Calendar + Mail) nécessite le serveur (npm start dans Termux)');
     }
 
     throw httpish(404, 'Route inconnue en mode local');
