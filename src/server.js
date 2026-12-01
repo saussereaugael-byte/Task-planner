@@ -17,6 +17,7 @@ import { Store, httpError } from './store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const STANDALONE_DIR = path.join(__dirname, '..', 'standalone');
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 
 const MIME = {
@@ -61,10 +62,19 @@ function readBody(req) {
 function serveStatic(req, res, urlPath) {
   let rel = decodeURIComponent(urlPath.split('?')[0]);
   if (rel === '/') rel = '/index.html';
-  const filePath = path.normalize(path.join(PUBLIC_DIR, rel));
+  let filePath = path.normalize(path.join(PUBLIC_DIR, rel));
+  let base = PUBLIC_DIR;
   if (!filePath.startsWith(PUBLIC_DIR)) {
     res.writeHead(403).end('Interdit');
     return;
+  }
+  if (!fs.existsSync(filePath) && rel.startsWith('/standalone/')) {
+    filePath = path.normalize(path.join(STANDALONE_DIR, rel.replace(/^\/standalone/, '')));
+    base = STANDALONE_DIR;
+    if (!filePath.startsWith(STANDALONE_DIR)) {
+      res.writeHead(403).end('Interdit');
+      return;
+    }
   }
   fs.readFile(filePath, (err, content) => {
     if (err) {

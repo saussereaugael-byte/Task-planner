@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
+    "build": "node scripts/build-standalone.js",
     "test": "node --test test/*.test.js"
   },
   "engines": {

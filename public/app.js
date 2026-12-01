@@ -30,7 +30,10 @@ function callerHeaders() {
   };
 }
 
+let MODE = 'server';
+
 async function api(path, options = {}) {
+  if (MODE === 'local') return window.LocalMode.handle(path, options);
   const res = await fetch(path, {
     ...options,
     headers: { ...callerHeaders(), ...(options.headers || {}) },
@@ -487,4 +490,19 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 
-refresh().then(() => connectEvents()).catch((err) => toast(err.message));
+async function boot() {
+  try {
+    const r = await fetch('/api/health', { signal: AbortSignal.timeout(1500) });
+    MODE = r.ok ? 'server' : 'local';
+  } catch {
+    MODE = 'local';
+  }
+  await refresh();
+  if (MODE === 'server') {
+    connectEvents();
+  } else {
+    toast('Mode local sans serveur : données sur cet appareil (pas de partage 👫 ni Google)');
+  }
+}
+
+boot().catch((err) => toast(err.message));

@@ -15,10 +15,23 @@ Application **mobile** (PWA installable sur Android/iOS, utilisable hors-ligne) 
 
 ```bash
 npm start          # http://127.0.0.1:4173  (aucune dépendance à installer)
+npm run build      # génère standalone/task-planner.html (mode 100 % sans serveur, voir ci-dessous)
 npm test           # tests unitaires + API (node --test)
 ```
 
 Ouvrir http://127.0.0.1:4173 sur téléphone (même réseau) ou dans le navigateur, puis « Ajouter à l'écran d'accueil » pour installer la PWA. Le serveur écoute par défaut sur `127.0.0.1` uniquement (`HOST`/`PORT` configurables).
+
+## Mode 100 % sans serveur (fichier unique)
+
+```bash
+npm run build      # produit standalone/task-planner.html (≈ 54 Ko, autonome)
+```
+
+Transférer ce fichier sur le téléphone (téléchargement, cloud, mail…) et **l'ouvrir dans Chrome** : l'appli fonctionne immédiatement, sans Termux ni serveur. Le moteur de suggestions (connecteurs de démonstration embarqués : calendrier + mails, dont détection de voyage) tourne dans le navigateur, et les tâches/suggestions sont enregistrées dans le `localStorage` de l'appareil.
+
+- ✅ 4 fenêtres Kanban, saisie/déplacement des tâches, suggestions 💡 (démo), classement automatique
+- ❌ pas de partage 👫 entre deux téléphones, pas de SSE temps réel, pas de vrais connecteurs Google Calendar/Gmail (ils nécessitent le serveur, à cause d'OAuth) — ces fonctions affichent un message explicatif en mode local
+- Le fichier est aussi servi tel quel par le serveur (`/standalone/task-planner.html`) et commité dans le dépôt ; il est régénéré par `npm run build`
 
 ## Partage entre deux utilisateurs mobiles (couple) 👫
 

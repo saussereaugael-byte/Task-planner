@@ -1,0 +1,1695 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220">
+  <title>Task Planner — Kanban</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <style>
+:root {
+  --bg: #0b1220;
+  --panel: #111a2e;
+  --panel-2: #16223a;
+  --border: #243352;
+  --text: #e6edf7;
+  --muted: #8fa3c0;
+  --accent: #6366f1;
+  --danger: #ef4444;
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand { font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.net-info { font-weight: 500; font-size: 0.68rem; color: var(--muted); }
+.chip.shared { background: #4a1d3a; color: #f9a8d4; }
+.field label.check { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--text); }
+.field label.check input { width: auto; }
+
+.actions { display: flex; gap: 6px; }
+
+.icon-btn {
+  position: relative;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 1.05rem;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.icon-btn:active { transform: scale(0.94); }
+
+.badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 2px 6px;
+  min-width: 18px;
+  text-align: center;
+}
+.hidden { display: none !important; }
+
+.board-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: none;
+}
+.board-tabs::-webkit-scrollbar { display: none; }
+
+.board-tab {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.board-tab.active {
+  color: #fff;
+  border-color: var(--tab-color, var(--accent));
+  background: color-mix(in srgb, var(--tab-color, var(--accent)) 22%, var(--panel-2));
+}
+.board-tab .count {
+  background: var(--border);
+  border-radius: 999px;
+  font-size: 0.7rem;
+  padding: 1px 7px;
+  color: var(--text);
+}
+
+.kanban {
+  flex: 1;
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 12px;
+  scroll-snap-type: x proximity;
+}
+
+.column {
+  flex: 0 0 78vw;
+  max-width: 340px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-height: 0;
+}
+
+.column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  border-bottom: 1px solid var(--border);
+}
+.column-head .count { color: var(--muted); font-weight: 600; }
+
+.column-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.card.dragging { opacity: 0.4; }
+.card .title { font-weight: 600; font-size: 0.92rem; line-height: 1.3; }
+.card .note {
+  color: var(--muted);
+  font-size: 0.78rem;
+  margin-top: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.card .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  align-items: center;
+}
+.chip {
+  font-size: 0.68rem;
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: var(--border);
+  color: var(--text);
+}
+.chip.due { background: #3b2f10; color: #fbbf24; }
+.chip.overdue { background: #4a1d1d; color: #fca5a5; }
+.chip.src-calendrier { background: #1d2f4a; color: #93c5fd; }
+.chip.src-mail { background: #143a2b; color: #86efac; }
+.chip.src-sci, .chip.src-impots { background: #3a1d4a; color: #d8b4fe; }
+.chip.src-voyage { background: #3a2a12; color: #fcd34d; }
+
+.card .row {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+  justify-content: flex-end;
+}
+.mini-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 8px;
+  font-size: 0.75rem;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.mini-btn:active { transform: scale(0.92); }
+
+.drop-hint { border: 2px dashed var(--accent); border-radius: 10px; min-height: 8px; }
+
+.fab {
+  position: fixed;
+  right: 18px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: 1.7rem;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.45);
+  cursor: pointer;
+  z-index: 30;
+}
+.fab:active { transform: scale(0.92); }
+
+.drawer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: 12vh;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  border-radius: 18px 18px 0 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+}
+.drawer-head { display: flex; align-items: center; justify-content: space-between; }
+.drawer-head h2 { margin: 0; font-size: 1.05rem; }
+.drawer-sub { color: var(--muted); font-size: 0.78rem; margin: 6px 0 10px; }
+.suggestions-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+
+.suggestion {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+}
+.suggestion .title { font-weight: 600; font-size: 0.9rem; }
+.suggestion .note { color: var(--muted); font-size: 0.75rem; margin-top: 3px; }
+.suggestion .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.suggestion select {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 6px;
+  font-size: 0.75rem;
+}
+.suggestion .row { display: flex; gap: 8px; margin-top: 8px; }
+.btn {
+  border: none;
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.btn-primary { background: var(--accent); color: #fff; flex: 1; }
+.btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 17, 0.7);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 50;
+}
+.modal {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 18px 18px 0 0;
+  width: 100%;
+  max-width: 520px;
+  padding: 18px;
+  max-height: 85dvh;
+  overflow-y: auto;
+}
+.modal h2 { margin: 0 0 12px; font-size: 1.05rem; }
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+.field input, .field textarea, .field select {
+  width: 100%;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 0.95rem;
+  font-family: inherit;
+}
+.field textarea { min-height: 70px; resize: vertical; }
+.modal .row { display: flex; gap: 10px; margin-top: 6px; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 90px);
+  transform: translateX(-50%);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  z-index: 60;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+}
+
+.connectors {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.connectors li { margin: 4px 0; list-style: none; }
+.status-active { color: #86efac; }
+.status-not-configured { color: #fbbf24; }
+
+@media (min-width: 760px) {
+  .column { flex: 0 0 300px; }
+  .modal-backdrop { align-items: center; }
+  .modal { border-radius: 18px; }
+}
+
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">✅ <span>Task Planner</span> <span id="net-info" class="net-info"></span></div>
+    <div class="actions">
+      <button id="btn-sync" class="icon-btn" title="Synchroniser calendrier & mails">🔄</button>
+      <button id="btn-suggestions" class="icon-btn" title="Suggestions">
+        💡<span id="badge-suggestions" class="badge hidden">0</span>
+      </button>
+      <button id="btn-settings" class="icon-btn" title="Réglages">⚙️</button>
+    </div>
+  </header>
+
+  <nav id="board-tabs" class="board-tabs"></nav>
+
+  <main id="kanban" class="kanban"></main>
+
+  <button id="fab" class="fab" title="Nouvelle tâche">+</button>
+
+  <section id="drawer" class="drawer hidden" aria-label="Suggestions">
+    <div class="drawer-head">
+      <h2>💡 Suggestions</h2>
+      <button id="btn-close-drawer" class="icon-btn">✕</button>
+    </div>
+    <p class="drawer-sub">Issues du calendrier, des mails, du calendrier fiscal SCI / impôts et des voyages détectés.</p>
+    <div id="suggestions-list" class="suggestions-list"></div>
+  </section>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+/* Mode local (sans serveur) : émule l'API REST en localStorage.
+   Utilise le moteur embarqué window.TPEngine (build standalone) ou, en mode HTTP
+   avec serveur, ce fichier n'est pas appelé (MODE === 'server'). */
+(function () {
+  const KEY = 'tp-local-db';
+
+  function defaultDb() {
+    return {
+      tasks: [],
+      suggestions: {},
+      settings: { enfants: ['Armand'], defaultBoard: 'maison' },
+      meta: { lastSync: null },
+    };
+  }
+
+  function load() {
+    try {
+      return JSON.parse(localStorage.getItem(KEY)) || defaultDb();
+    } catch {
+      return defaultDb();
+    }
+  }
+
+  function save(db) {
+    localStorage.setItem(KEY, JSON.stringify(db));
+  }
+
+  function uid() {
+    return crypto.randomUUID ? crypto.randomUUID() : `id-${Math.random().toString(36).slice(2)}`;
+  }
+
+  function httpish(status, message) {
+    const e = new Error(message);
+    e.status = status;
+    return e;
+  }
+
+  function connectors() {
+    return [
+      { id: 'calendar-sim', type: 'calendar', label: 'Calendrier (démonstration embarquée)', provider: 'simulation', status: 'active' },
+      { id: 'mail-sim', type: 'mail', label: 'Boîte mail (démonstration embarquée)', provider: 'simulation', status: 'active' },
+      { id: 'google-calendar', type: 'calendar', label: 'Google Calendar', provider: 'google', status: 'not-configured', hint: 'mode local : la connexion Google nécessite le serveur (npm start)' },
+      { id: 'gmail', type: 'mail', label: 'Gmail', provider: 'google', status: 'not-configured', hint: 'mode local : la connexion Gmail nécessite le serveur (npm start)' },
+    ];
+  }
+
+  async function handle(path, options = {}) {
+    const method = options.method || 'GET';
+    const body = options.body ? JSON.parse(options.body) : {};
+    const db = load();
+    const me = { id: 'local', name: localStorage.getItem('tp-device-name') || 'Cet appareil', network: 'local' };
+
+    if (path === '/api/health') return { ok: true };
+
+    if (path === '/api/state') {
+      return {
+        boards: window.TPEngine.BOARDS,
+        columns: window.TPEngine.COLUMNS,
+        tasks: db.tasks,
+        suggestions: Object.values(db.suggestions).filter((s) => s.status === 'pending'),
+        settings: db.settings,
+        connectors: connectors(),
+        me,
+        devices: [me],
+        lastSync: db.meta.lastSync,
+      };
+    }
+
+    if (path === '/api/sync' && method === 'POST') {
+      const now = new Date();
+      const events = window.TPEngine.simulatedEvents(now);
+      const messages = window.TPEngine.simulatedMessages(now);
+      const list = window.TPEngine.buildSuggestions({ now, events, messages, settings: db.settings });
+      let added = 0;
+      for (const s of list) {
+        const existing = db.suggestions[s.key];
+        if (existing && existing.status !== 'pending') continue;
+        if (!existing) added += 1;
+        db.suggestions[s.key] = { ...s, status: 'pending' };
+      }
+      db.meta.lastSync = new Date().toISOString();
+      save(db);
+      return {
+        added,
+        pending: Object.values(db.suggestions).filter((s) => s.status === 'pending').length,
+        lastSync: db.meta.lastSync,
+        connectors: connectors(),
+      };
+    }
+
+    if (path === '/api/tasks' && method === 'POST') {
+      const title = String(body.title || '').trim();
+      if (!title) throw httpish(400, 'Le titre est obligatoire');
+      const t = {
+        id: uid(),
+        title,
+        note: body.note || '',
+        board: body.board || db.settings.defaultBoard || 'maison',
+        column: body.column || 'todo',
+        due: body.due || null,
+        source: 'manuel',
+        shared: Boolean(body.shared),
+        ownerId: 'local',
+        network: 'local',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      db.tasks.push(t);
+      save(db);
+      return t;
+    }
+
+    const taskMatch = path.match(/^\/api\/tasks\/([\w-]+)$/);
+    if (taskMatch && method === 'PATCH') {
+      const t = db.tasks.find((x) => x.id === taskMatch[1]);
+      if (!t) throw httpish(404, 'Tâche introuvable');
+      Object.assign(t, {
+        ...(body.title !== undefined ? { title: String(body.title).trim() } : {}),
+        ...(body.note !== undefined ? { note: String(body.note) } : {}),
+        ...(body.board !== undefined ? { board: body.board } : {}),
+        ...(body.column !== undefined ? { column: body.column } : {}),
+        ...(body.due !== undefined ? { due: body.due || null } : {}),
+        ...(body.shared !== undefined ? { shared: Boolean(body.shared) } : {}),
+        updatedAt: new Date().toISOString(),
+      });
+      if (!t.title) throw httpish(400, 'Le titre est obligatoire');
+      save(db);
+      return t;
+    }
+    if (taskMatch && method === 'DELETE') {
+      const i = db.tasks.findIndex((x) => x.id === taskMatch[1]);
+      if (i === -1) throw httpish(404, 'Tâche introuvable');
+      const [removed] = db.tasks.splice(i, 1);
+      save(db);
+      return removed;
+    }
+
+    const acceptMatch = path.match(/^\/api\/suggestions\/(.+)\/accept$/);
+    if (acceptMatch && method === 'POST') {
+      const key = decodeURIComponent(acceptMatch[1]);
+      const s = db.suggestions[key];
+      if (!s) throw httpish(404, 'Suggestion introuvable');
+      if (s.status === 'accepted') return { suggestion: s, task: null };
+      const t = {
+        id: uid(),
+        title: s.title,
+        note: s.note || '',
+        board: body.board || s.board,
+        column: body.column || 'todo',
+        due: s.due || null,
+        source: s.source,
+        shared: body.shared !== undefined ? Boolean(body.shared) : true,
+        ownerId: 'local',
+        network: 'local',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      db.tasks.push(t);
+      s.status = 'accepted';
+      s.taskId = t.id;
+      save(db);
+      return { suggestion: s, task: t };
+    }
+
+    const dismissMatch = path.match(/^\/api\/suggestions\/(.+)\/dismiss$/);
+    if (dismissMatch && method === 'POST') {
+      const key = decodeURIComponent(dismissMatch[1]);
+      const s = db.suggestions[key];
+      if (!s) throw httpish(404, 'Suggestion introuvable');
+      s.status = 'dismissed';
+      save(db);
+      return s;
+    }
+
+    if (path === '/api/settings' && method === 'PATCH') {
+      if (body.enfants !== undefined) {
+        db.settings.enfants = typeof body.enfants === 'string'
+          ? body.enfants.split(',').map((s) => s.trim()).filter(Boolean)
+          : body.enfants;
+      }
+      if (body.defaultBoard !== undefined) db.settings.defaultBoard = body.defaultBoard;
+      save(db);
+      return db.settings;
+    }
+
+    if (path === '/api/me' && method === 'PATCH') {
+      if (body.name) localStorage.setItem('tp-device-name', String(body.name));
+      return { ...me, name: body.name || me.name };
+    }
+
+    if (path.startsWith('/api/connectors/google')) {
+      throw httpish(503, 'Mode local : la connexion Google Calendar/Gmail nécessite le serveur (npm start dans Termux)');
+    }
+
+    throw httpish(404, 'Route inconnue en mode local');
+  }
+
+  window.LocalMode = { handle };
+})();
+
+</script>
+<script>
+(function () {
+
+/* src/engine/dates.js */
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function toISODate(d) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function todayISO(now = new Date()) {
+  return toISODate(now);
+}
+
+function parseISODate(s) {
+  const [y, m, d] = String(s).split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function addDays(d, n) {
+  const x = new Date(d);
+  x.setDate(x.getDate() + n);
+  return x;
+}
+
+function addDaysISO(s, n) {
+  return toISODate(addDays(parseISODate(s), n));
+}
+
+function dateISO(year, month, day) {
+  return toISODate(new Date(year, month - 1, day));
+}
+
+function isWeekend(d) {
+  const day = d.getDay();
+  return day === 0 || day === 6;
+}
+
+function easterSunday(year) {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(year, month - 1, day);
+}
+
+function holidaysFR(year) {
+  const easter = easterSunday(year);
+  const fixed = [
+    [1, 1], [5, 1], [5, 8], [7, 14], [8, 15],
+    [11, 1], [11, 11], [12, 25],
+  ];
+  const list = fixed.map(([m, d]) => new Date(year, m - 1, d));
+  list.push(addDays(easter, 1));
+  list.push(addDays(easter, 39));
+  list.push(addDays(easter, 50));
+  return list.map(toISODate);
+}
+
+function isBusinessDay(d) {
+  return !isWeekend(d) && !holidaysFR(d.getFullYear()).includes(toISODate(d));
+}
+
+function nextBusinessDay(d) {
+  let x = new Date(d);
+  while (!isBusinessDay(x)) x = addDays(x, 1);
+  return x;
+}
+
+function nextBusinessDayISO(s) {
+  return toISODate(nextBusinessDay(parseISODate(s)));
+}
+
+function secondBusinessDayAfterMay1(year) {
+  let d = new Date(year, 4, 2);
+  let count = 0;
+  while (true) {
+    if (isBusinessDay(d)) {
+      count += 1;
+      if (count === 2) return d;
+    }
+    d = addDays(d, 1);
+  }
+}
+
+const MONTHS_FR = {
+  janvier: 1, février: 2, fevrier: 2, mars: 3, avril: 4, mai: 5,
+  juin: 6, juillet: 7, août: 8, aout: 8, septembre: 9, octobre: 10,
+  novembre: 11, décembre: 12, decembre: 12,
+};
+
+const norm = (s = '') =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+
+/* src/engine/boards.js */
+const BOARDS = [
+  { id: 'maison', label: 'Maisons', emoji: '🏠', color: '#f59e0b' },
+  { id: 'enfants', label: 'Enfants', emoji: '🧒', color: '#38bdf8' },
+  { id: 'voyage', label: 'Voyage', emoji: '✈️', color: '#a78bfa' },
+  { id: 'professionnel', label: 'Professionnel', emoji: '💼', color: '#34d399' },
+];
+
+const COLUMNS = [
+  { id: 'todo', label: 'À faire' },
+  { id: 'doing', label: 'En cours' },
+  { id: 'waiting', label: 'En attente' },
+  { id: 'done', label: 'Terminé' },
+];
+
+const DEFAULT_BOARD = 'maison';
+
+const boardById = (id) => BOARDS.find((b) => b.id === id);
+const columnById = (id) => COLUMNS.find((c) => c.id === id);
+
+
+/* src/engine/classify.js */
+
+
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const RULES = [
+  {
+    board: 'enfants',
+    patterns: [
+      'enfant', 'fille', 'fils', 'garçon', 'garcon', 'gamin', 'ado',
+      'école', 'ecole', 'collège', 'college', 'lycée', 'lycee', 'maîtresse',
+      'maitresse', 'instit', 'cantine', 'crèche', 'creche', 'nounou',
+      'inscription scolaire', 'bulletin', 'réunion de parents', 'reunion de parents',
+      'sortie scolaire', 'centre de loisirs', "garde d'enfants", 'pédagogie',
+    ],
+  },
+  {
+    board: 'voyage',
+    patterns: [
+      'voyage', 'vacances', 'vol ', 'vols', 'avion', "billet d'avion", 'e-billet',
+      'ebillet', 'boarding', 'train', 'sncf', 'tgv', 'hotel', 'hôtel',
+      'réservation', 'reservation', 'réserver', 'reserver', 'activité', 'activite',
+      'hébergement', 'hebergement', 'airbnb',
+      'passeport', 'visa', 'check-in', 'checkin', 'valise', 'bagage',
+      'excursion', 'séjour', 'sejour', 'location de voiture', 'escale',
+      'aéroport', 'aeroport', 'croisière', 'croisiere', 'départ', 'depart pour',
+    ],
+  },
+  {
+    board: 'professionnel',
+    patterns: [
+      'client', 'fournisseur', 'facture', 'devis', 'contrat', 'salaire',
+      'fiche de paie', 'patron', 'collègue', 'collegue', 'projet', 'deadline',
+      'réunion', 'reunion', 'visio', 'visioconférence', 'visioconference',
+      'rapport', 'présentation', 'presentation', 'entretien annuel',
+      'candidature', 'linkedin', 'sci', 'impôt sur les sociétés', 'société',
+      'entreprise', 'boulot', 'livraison', 'relance', 'tva', 'cfe', 'liasse',
+      '2065', '2072', 'comptable', 'assemblée générale', 'assemblee generale',
+      'télédéclaration', 'teledeclaration', 'déclaration de résultats',
+      'declaration de resultats', 'travail', 'commande', 'chantier client',
+      ' is ', ' is,', ' is.', ' is de',
+    ],
+  },
+  {
+    board: 'maison',
+    patterns: [
+      'maison', 'appartement', 'travaux', 'chantier', 'plombier',
+      'électricien', 'electricien', 'chauffagiste', 'peinture', 'rénovation',
+      'renovation', 'jardin', 'pelouse', 'syndic', 'copropriété', 'copropriete',
+      'loyer', 'assurance habitation', 'taxe foncière', 'taxe fonciere',
+      "taxe d'habitation", 'déclaration de revenus', 'declaration de revenus',
+      'impôt sur le revenu', 'impots', 'impôts', 'ifi', 'courses', 'ménage',
+      'menage', 'chaudière', 'chaudiere', 'fuite', 'serrurier',
+      'déménagement', 'demenagement', 'edf', 'engie', 'électricité',
+      'electricite', 'box internet', 'poubelle', 'encombrants',
+      'assurance voiture', 'contrôle technique', 'controle technique', 'vidange',
+      'cheminée', 'cheminee', 'ramonage', 'piscine', 'portail', 'volet',
+      'fenêtre', 'fenetre', 'toit', 'gouttière', 'gouttiere', 'crédit immo',
+      'credit immo', 'banque', 'virement', 'dentiste', 'médecin', 'medecin',
+      'pharmacie', 'opticien', 'kiné', 'kine', 'course à faire', 'courses',
+    ],
+  },
+];
+
+function classify(text, settings = {}) {
+  const t = norm(text || '');
+  const kids = (settings.enfants || []).map((k) => norm(k)).filter(Boolean);
+  for (const k of kids) {
+    if (new RegExp(`\\b${escapeRe(k)}\\b`).test(t)) return 'enfants';
+  }
+  for (const rule of RULES) {
+    if (rule.patterns.some((p) => t.includes(p))) return rule.board;
+  }
+  return settings.defaultBoard || DEFAULT_BOARD;
+}
+
+
+/* src/engine/calendar.js */
+
+
+
+function suggestionsFromCalendar(events, settings = {}) {
+  return events.map((ev) => {
+    const start = ev.start ? toISODate(new Date(ev.start)) : null;
+    return {
+      key: `cal-${ev.id}`,
+      title: ev.summary || 'Rendez-vous',
+      note: [ev.location, ev.description].filter(Boolean).join(' — '),
+      due: start,
+      board: classify(`${ev.summary || ''} ${ev.description || ''}`, settings),
+      source: 'calendrier',
+      origin: ev.calendar || 'Calendrier',
+    };
+  });
+}
+
+
+/* src/engine/mail.js */
+
+
+
+const ACTION_PATTERNS = [
+  /merci de (?:m'|me |nous )?(?:envoyer|faire|préparer|preparer|réserver|reserver|payer|relancer|confirmer|transmettre|signer|vérifier|verifier|compléter|completer|remplir|organiser)/i,
+  /pouvez-vous|pouvons-nous|pourriez-vous/i,
+  /il faudrait/i,
+  /pense[rtz]? à/i,
+  /n'oublie[sz]? pas/i,
+  /à faire/i,
+  /\burgent\b/i,
+  /\bdeadline\b/i,
+  /\béchéance\b/i,
+  /\bdate butoir\b/i,
+  /action requise/i,
+  /à traiter/i,
+  /avant le /i,
+  /pour (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)/i,
+];
+
+const SKIP = /newsletter|désinscription|desinscription|unsubscribe|catalogue|promotions? de la semaine/i;
+
+const WEEKDAYS = {
+  lundi: 1, mardi: 2, mercredi: 3, jeudi: 4, vendredi: 5, samedi: 6, dimanche: 0,
+};
+
+function parseDueDate(text, now = new Date()) {
+  let m = text.match(/avant le (\d{1,2})\s+(\p{L}+)\s*(\d{4})?/iu);
+  if (m) {
+    const month = MONTHS_FR[norm(m[2])];
+    if (month) {
+      let year = m[3] ? Number(m[3]) : now.getFullYear();
+      let d = new Date(year, month - 1, Number(m[1]));
+      if (!m[3] && d < now) d = new Date(year + 1, month - 1, Number(m[1]));
+      return toISODate(d);
+    }
+  }
+  m = text.match(/avant le (\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{4}))?/);
+  if (m) {
+    const year = m[3] ? Number(m[3]) : now.getFullYear();
+    return toISODate(new Date(year, Number(m[2]) - 1, Number(m[1])));
+  }
+  m = text.match(/\b(?:le|pour le) (\d{1,2})[\/.](\d{1,2})[\/.](\d{4})\b/);
+  if (m) return toISODate(new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
+  m = text.match(/pour (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)( prochain)?/i);
+  if (m) {
+    const target = WEEKDAYS[norm(m[1])];
+    let d = addDays(now, 1);
+    while (d.getDay() !== target) d = addDays(d, 1);
+    if (m[2] && d <= addDays(now, 2)) d = addDays(d, 7);
+    return toISODate(d);
+  }
+  m = text.match(/dans (\d{1,3}) jours?/i);
+  if (m) return toISODate(addDays(now, Number(m[1])));
+  return null;
+}
+
+function suggestionsFromMail(messages, settings = {}, now = new Date()) {
+  const out = [];
+  for (const m of messages) {
+    const text = `${m.subject || ''} ${m.snippet || ''}`;
+    const strong = /urgent|action requise|deadline/i.test(text);
+    if (SKIP.test(text) && !strong) continue;
+    if (!ACTION_PATTERNS.some((p) => p.test(text))) continue;
+    const cleanSubject = (m.subject || '')
+      .replace(/^(re|fwd?|tr)\s*:\s*/i, '')
+      .trim();
+    const title = cleanSubject || text.trim().slice(0, 80);
+    out.push({
+      key: `mail-${m.id}`,
+      title,
+      note: m.snippet ? m.snippet.slice(0, 200) : '',
+      due: parseDueDate(text, now),
+      board: classify(text, settings),
+      source: 'mail',
+      origin: m.from || '',
+    });
+  }
+  return out;
+}
+
+
+/* src/engine/travel.js */
+
+
+const TRAVEL_HINT =
+  /vol|billet d'avion|e-?billet|boarding|hôtel|hotel|séjour|sejour|voyage|croisière|croisiere|confirmation de (?:réservation|reservation|vol)|réservation de vol/;
+
+function detectTrips(messages, now = new Date()) {
+  const trips = [];
+  for (const m of messages) {
+    const text = `${m.subject || ''} ${m.snippet || ''}`;
+    if (!TRAVEL_HINT.test(norm(text))) continue;
+
+    const CITY = "[A-ZÀ-Þ][\\p{L}]*(?:\\s+[A-ZÀ-Þ][\\p{L}]*)*";
+    let dest = null;
+    let mm = text.match(
+      new RegExp(`(?:vol|séjour|sejour|voyage|hôtel|hotel|croisière|croisiere)\\s+(?:à|a|pour|vers|en)\\s+(${CITY})`, 'u'),
+    );
+    if (mm) dest = mm[1].trim();
+    if (!dest) {
+      mm = text.match(
+        new RegExp(`\\b(${CITY})\\s*(?:-|–|—|→|->)\\s*(${CITY})\\b`, 'u'),
+      );
+      if (mm) dest = mm[2].trim();
+    }
+    if (!dest) {
+      mm = text.match(new RegExp(`(?:destination|arrivée|arrivee)\\s*:?\\s*(${CITY})`, 'iu'));
+      if (mm) dest = mm[1].trim();
+    }
+
+    let start = null;
+    let end = null;
+    mm = text.match(/du\s+(\d{1,2})\s+(?:au|jusqu'au)\s+(\d{1,2})\s+(\p{L}+)\s+(\d{4})/iu);
+    if (mm) {
+      const month = MONTHS_FR[norm(mm[3])];
+      if (month) {
+        start = toISODate(new Date(Number(mm[4]), month - 1, Number(mm[1])));
+        end = toISODate(new Date(Number(mm[4]), month - 1, Number(mm[2])));
+      }
+    }
+    if (!start) {
+      mm = text.match(
+        /(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})\s*(?:au|-|–)\s*(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/,
+      );
+      if (mm) {
+        start = toISODate(new Date(Number(mm[3]), Number(mm[2]) - 1, Number(mm[1])));
+        end = toISODate(new Date(Number(mm[6]), Number(mm[5]) - 1, Number(mm[4])));
+      }
+    }
+    if (!start) {
+      mm = text.match(/(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/);
+      if (mm) start = toISODate(new Date(Number(mm[3]), Number(mm[2]) - 1, Number(mm[1])));
+    }
+    if (!start) continue;
+    if (parseISODate(start) < addDays(now, -1)) continue;
+
+    trips.push({
+      destination: dest || 'votre destination',
+      start,
+      end: end || addDaysISO(start, 3),
+      source: m.subject || m.from || 'mail',
+    });
+  }
+
+  const seen = new Set();
+  return trips.filter((t) => {
+    const k = `${t.destination}|${t.start}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+function travelSuggestions(trips) {
+  const out = [];
+  for (const trip of trips) {
+    const d = trip.destination;
+    const s = trip.start;
+    const slug = norm(d).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const push = (key, title, due, note) =>
+      out.push({ key, title, due, note, board: 'voyage', source: 'voyage' });
+
+    push(
+      `voyage-valise-${s}-${slug}`,
+      `Préparer la valise pour ${d}`,
+      addDaysISO(s, -3),
+      `Départ le ${s}${trip.end ? `, retour le ${trip.end}` : ''}.`,
+    );
+    push(
+      `voyage-docs-${s}-${slug}`,
+      `Vérifier passeport / visa pour ${d}`,
+      addDaysISO(s, -7),
+      'Contrôler la validité du passeport (6 mois après le retour selon les destinations).',
+    );
+    push(
+      `voyage-repas-${s}-${slug}`,
+      `Réserver les repas à ${d}`,
+      addDaysISO(s, -7),
+      `Voyage détecté via mail : ${trip.source}.`,
+    );
+    push(
+      `voyage-activite-${s}-${slug}`,
+      `Réserver une activité à ${d}`,
+      addDaysISO(s, -7),
+      `Voyage détecté via mail : ${trip.source}.`,
+    );
+    push(
+      `voyage-billets-${s}-${slug}`,
+      `Télécharger / imprimer les billets (${d})`,
+      addDaysISO(s, -2),
+      'Billets, vouchers hôtel et assurance voyage.',
+    );
+    push(
+      `voyage-checkin-${s}-${slug}`,
+      `Check-in en ligne pour ${d}`,
+      addDaysISO(s, -1),
+      'Check-in généralement ouvert 48h (voire 24h) avant le vol.',
+    );
+  }
+  return out;
+}
+
+
+/* src/engine/suggestions.js */
+
+
+
+
+
+// Suggestions = UNIQUEMENT des insights issus des connecteurs :
+// événements du calendrier, mails actionnables, voyages détectés dans les mails.
+// Aucune suggestion générée de toutes pièces par l'application.
+function buildSuggestions({
+  now = new Date(),
+  events = [],
+  messages = [],
+  settings = {},
+}) {
+  const all = [
+    ...suggestionsFromCalendar(events, settings),
+    ...suggestionsFromMail(messages, settings, now),
+    ...travelSuggestions(detectTrips(messages, now)),
+  ];
+
+  const cutoff = addDays(now, -45);
+  const seen = new Set();
+  const out = [];
+  for (const s of all) {
+    if (seen.has(s.key)) continue;
+    seen.add(s.key);
+    if (s.due && parseISODate(s.due) < cutoff) continue;
+    out.push({ ...s, status: 'pending' });
+  }
+  out.sort((a, b) => (a.due || '9999-99-99').localeCompare(b.due || '9999-99-99'));
+  return out;
+}
+
+
+/* src/connectors/simulated.js */
+
+
+function frDate(d) {
+  const months = [
+    'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet',
+    'août', 'septembre', 'octobre', 'novembre', 'décembre',
+  ];
+  return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function at(now, dayOffset, hour, minute = 0) {
+  const d = addDays(now, dayOffset);
+  d.setHours(hour, minute, 0, 0);
+  return d.toISOString();
+}
+
+function simulatedEvents(now = new Date()) {
+  return [
+    {
+      id: 'evt-dentiste-armand',
+      summary: 'Rdv Dentiste Armand',
+      start: at(now, 6, 14, 30),
+      location: 'Cabinet du Dr Martin, 12 rue des Lilas',
+      description: 'Contrôle annuel.',
+      calendar: 'Famille',
+    },
+    {
+      id: 'evt-reunion-acme',
+      summary: 'Réunion projet client Acme',
+      start: at(now, 2, 10, 0),
+      location: 'Visioconférence',
+      description: 'Revue d’avancement, livrables S+2.',
+      calendar: 'Pro',
+    },
+    {
+      id: 'evt-ct-voiture',
+      summary: 'Contrôle technique voiture',
+      start: at(now, 10, 9, 0),
+      location: 'Centre CT Securitas',
+      description: '',
+      calendar: 'Maison',
+    },
+    {
+      id: 'evt-reunion-parents',
+      summary: 'Réunion de parents — école',
+      start: at(now, 4, 18, 0),
+      location: 'École Jean Moulin, salle B',
+      description: 'Préparer les questions sur la cantine.',
+      calendar: 'Famille',
+    },
+    {
+      id: 'evt-banque',
+      summary: 'Rdv banque — crédit immo',
+      start: at(now, 8, 11, 0),
+      location: 'Agence BNP',
+      description: 'Apporter les 3 derniers relevés.',
+      calendar: 'Maison',
+    },
+  ];
+}
+
+function simulatedMessages(now = new Date()) {
+  const d1 = addDays(now, 20);
+  const d2 = addDays(now, 27);
+  const dueSyndic = frDate(addDays(now, 5));
+  const dueDevis = frDate(addDays(now, 3));
+
+  return [
+    {
+      id: 'mail-vol-rome',
+      from: 'Air France <confirmations@airfrance.fr>',
+      subject: `Confirmation de votre vol Paris – Rome du ${d1.getDate()} au ${d2.getDate()} ${frDate(d1).split(' ')[1]} ${d1.getFullYear()}`,
+      snippet: `Vol AF1234 Paris CDG → Rome FCO le ${frDate(d1)} à 08h30, retour le ${frDate(d2)} à 19h45. Référence dossier ABC123. Le check-in en ligne ouvre 48h avant le départ.`,
+    },
+    {
+      id: 'mail-syndic',
+      from: 'Syndic ImmoPlus <contact@imoplus.fr>',
+      subject: 'AG de la copropriété — merci de voter le budget travaux',
+      snippet: `Merci de transmettre votre vote sur le budget travaux (ravalement de façade) avant le ${dueSyndic}.`,
+    },
+    {
+      id: 'mail-client-dupont',
+      from: 'Client Dupont <dupont@entreprise.fr>',
+      subject: `Merci de m'envoyer le devis signé avant le ${dueDevis}`,
+      snippet: `Pourriez-vous nous renvoyer le devis n°2026-014 signé avant le ${dueDevis} afin de lancer la production ? Merci d'avance.`,
+    },
+    {
+      id: 'mail-ecole',
+      from: 'École Jean Moulin <noreply@ecole.fr>',
+      subject: 'Action requise : inscription cantine — pensez à vous inscrire',
+      snippet: "N'oubliez pas de vous inscrire à la cantine pour la période de septembre avant le mois prochain.",
+    },
+    {
+      id: 'mail-edf',
+      from: 'EDF <noreply@edf.fr>',
+      subject: 'Votre facture d’électricité est disponible',
+      snippet: 'Retrouvez votre facture dans votre espace client. Le montant sera prélevé le mois prochain.',
+    },
+    {
+      id: 'mail-newsletter',
+      from: 'Shop <news@shop.fr>',
+      subject: 'Newsletter : nos promotions de la semaine',
+      snippet: 'Découvrez nos offres... Pour vous désinscrire, cliquez ici.',
+    },
+  ];
+}
+
+window.TPEngine = {
+  BOARDS, COLUMNS, DEFAULT_BOARD, boardById, columnById,
+  classify,
+  suggestionsFromCalendar, suggestionsFromMail,
+  detectTrips, travelSuggestions, buildSuggestions,
+  simulatedEvents, simulatedMessages,
+  addDays, toISODate, parseISODate, todayISO, norm, MONTHS_FR,
+};
+})();
+
+</script>
+<script>
+const state = {
+  boards: [],
+  columns: [],
+  tasks: [],
+  suggestions: [],
+  settings: {},
+  connectors: [],
+  lastSync: null,
+  activeBoard: localStorage.getItem('tp-board') || 'maison',
+};
+
+const $ = (sel) => document.querySelector(sel);
+
+const deviceId = (() => {
+  let id = localStorage.getItem('tp-device-id');
+  if (!id) {
+    id = (crypto.randomUUID ? crypto.randomUUID() : `dev-${Math.random().toString(36).slice(2)}`);
+    localStorage.setItem('tp-device-id', id);
+  }
+  return id;
+})();
+let networkName = localStorage.getItem('tp-network') || '';
+
+function callerHeaders() {
+  return {
+    'Content-Type': 'application/json',
+    'x-device-id': deviceId,
+    'x-device-name': localStorage.getItem('tp-device-name') || '',
+    ...(networkName ? { 'x-network': networkName } : {}),
+  };
+}
+
+let MODE = 'server';
+
+async function api(path, options = {}) {
+  if (MODE === 'local') return window.LocalMode.handle(path, options);
+  const res = await fetch(path, {
+    ...options,
+    headers: { ...callerHeaders(), ...(options.headers || {}) },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
+  return body;
+}
+
+let sseTimer = null;
+function connectEvents() {
+  const q = `device=${encodeURIComponent(deviceId)}${networkName ? `&network=${encodeURIComponent(networkName)}` : ''}`;
+  const es = new EventSource(`/api/events?${q}`);
+  es.addEventListener('update', () => {
+    if (document.querySelector('.modal-backdrop') || state.dragging) return;
+    clearTimeout(sseTimer);
+    sseTimer = setTimeout(() => refresh().catch(() => {}), 250);
+  });
+}
+
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add('hidden'), 2200);
+}
+
+function fmtDue(due) {
+  if (!due) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const d = new Date(due + 'T00:00:00');
+  const diff = Math.round((d - today) / 86400000);
+  const label = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  if (diff < 0) return { label: `${label} · en retard`, cls: 'overdue' };
+  if (diff === 0) return { label: `aujourd'hui`, cls: 'due' };
+  if (diff === 1) return { label: 'demain', cls: 'due' };
+  if (diff <= 7) return { label: `dans ${diff} j`, cls: 'due' };
+  return { label, cls: '' };
+}
+
+const SOURCE_LABEL = {
+  calendrier: '📅 calendrier',
+  mail: '✉️ mail',
+  sci: '🏢 SCI',
+  impots: '🧾 impôts',
+  voyage: '✈️ voyage',
+  manuel: '',
+};
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+function boardById(id) {
+  return state.boards.find((b) => b.id === id);
+}
+
+function renderTabs() {
+  const nav = $('#board-tabs');
+  nav.innerHTML = state.boards.map((b) => {
+    const count = state.tasks.filter((t) => t.board === b.id && t.column !== 'done').length;
+    return `<button class="board-tab ${state.activeBoard === b.id ? 'active' : ''}"
+      style="--tab-color:${b.color}" data-board="${b.id}">
+      <span>${b.emoji}</span><span>${esc(b.label)}</span><span class="count">${count}</span>
+    </button>`;
+  }).join('');
+  nav.querySelectorAll('.board-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.activeBoard = btn.dataset.board;
+      localStorage.setItem('tp-board', state.activeBoard);
+      render();
+    });
+  });
+}
+
+function cardHtml(t) {
+  const board = boardById(t.board);
+  const due = fmtDue(t.due);
+  const src = SOURCE_LABEL[t.source] || '';
+  return `<div class="card" data-id="${t.id}" style="border-left-color:${board ? board.color : '#6366f1'}">
+    <div class="title">${esc(t.title)}</div>
+    ${t.note ? `<div class="note">${esc(t.note)}</div>` : ''}
+    <div class="meta">
+      ${t.shared ? '<span class="chip shared" title="Tâche partagée avec les appareils du même réseau VPN/WiFi">👫 partagée</span>' : ''}
+      ${due ? `<span class="chip due ${due.cls}">${due.label}</span>` : ''}
+      ${src ? `<span class="chip src-${esc(t.source)}">${src}</span>` : ''}
+    </div>
+    <div class="row">
+      <button class="mini-btn" data-act="left" title="Colonne précédente">◀</button>
+      <button class="mini-btn" data-act="right" title="Colonne suivante">▶</button>
+      <button class="mini-btn" data-act="edit" title="Modifier">✎</button>
+      <button class="mini-btn" data-act="del" title="Supprimer">🗑</button>
+    </div>
+  </div>`;
+}
+
+function renderKanban() {
+  const main = $('#kanban');
+  const board = boardById(state.activeBoard);
+  main.innerHTML = state.columns.map((col) => {
+    const tasks = state.tasks.filter((t) => t.board === state.activeBoard && t.column === col.id);
+    return `<section class="column" data-column="${col.id}">
+      <div class="column-head"><span>${esc(col.label)}</span><span class="count">${tasks.length}</span></div>
+      <div class="column-body" data-column="${col.id}">
+        ${tasks.map(cardHtml).join('')}
+      </div>
+    </section>`;
+  }).join('');
+  main.querySelectorAll('.card').forEach(bindCard);
+  const net = $('#net-info');
+  if (net && state.me) {
+    const others = (state.devices || []).filter((d) => d.id !== deviceId).length;
+    net.textContent = `🌐 ${state.me.network} · 👥 ${others + 1} appareil(s)`;
+    net.title = `Réseau VPN/WiFi : ${state.me.network}\nAppareils : ${(state.devices || []).map((d) => d.name).join(', ')}`;
+  }
+  main.querySelectorAll('.column-body').forEach((body) => {
+    body.addEventListener('dragover', (e) => e.preventDefault());
+  });
+  if (board) document.title = `Task Planner — ${board.label}`;
+}
+
+function renderBadge() {
+  const badge = $('#badge-suggestions');
+  const n = state.suggestions.length;
+  badge.textContent = n;
+  badge.classList.toggle('hidden', n === 0);
+}
+
+function render() {
+  renderTabs();
+  renderKanban();
+  renderBadge();
+  renderSuggestions();
+}
+
+async function refresh() {
+  const data = await api('/api/state');
+  Object.assign(state, data);
+  render();
+}
+
+function bindCard(card) {
+  card.addEventListener('click', (e) => {
+    const act = e.target.dataset.act;
+    if (!act) return;
+    e.stopPropagation();
+    const id = card.dataset.id;
+    const task = state.tasks.find((t) => t.id === id);
+    if (!task) return;
+    if (act === 'del') return removeTask(task);
+    if (act === 'edit') return openTaskModal(task);
+    if (act === 'left' || act === 'right') return moveTask(task, act);
+  });
+  bindDrag(card);
+}
+
+async function moveTask(task, dir) {
+  const idx = state.columns.findIndex((c) => c.id === task.column);
+  const next = state.columns[Math.min(state.columns.length - 1, Math.max(0, idx + (dir === 'right' ? 1 : -1)))];
+  if (next.id === task.column) return;
+  await api(`/api/tasks/${task.id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ column: next.id }),
+  });
+  await refresh();
+}
+
+async function removeTask(task) {
+  if (!confirm(`Supprimer « ${task.title} » ?`)) return;
+  await api(`/api/tasks/${task.id}`, { method: 'DELETE' });
+  await refresh();
+  toast('Tâche supprimée');
+}
+
+function bindDrag(card) {
+  let startX = 0;
+  let startY = 0;
+  let dragging = false;
+  let targetBody = null;
+
+  card.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.mini-btn')) return;
+    startX = e.clientX;
+    startY = e.clientY;
+    dragging = false;
+    state.dragging = true;
+    card.setPointerCapture(e.pointerId);
+  });
+
+  card.addEventListener('pointermove', (e) => {
+    if (!card.hasPointerCapture(e.pointerId)) return;
+    if (!dragging && Math.hypot(e.clientX - startX, e.clientY - startY) > 12) {
+      dragging = true;
+      card.classList.add('dragging');
+    }
+    if (!dragging) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const body = el && el.closest('.column-body');
+    if (targetBody && targetBody !== body) targetBody.querySelector('.drop-hint')?.remove();
+    targetBody = body;
+    if (body) {
+      let hint = body.querySelector('.drop-hint');
+      if (!hint) {
+        hint = document.createElement('div');
+        hint.className = 'drop-hint';
+        body.appendChild(hint);
+      }
+    }
+  });
+
+  card.addEventListener('pointerup', async (e) => {
+    if (!dragging) return;
+    card.classList.remove('dragging');
+    state.dragging = false;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const body = el && el.closest('.column-body');
+    targetBody?.querySelector('.drop-hint')?.remove();
+    targetBody = null;
+    if (body && body.dataset.column) {
+      const column = body.dataset.column;
+      const task = state.tasks.find((t) => t.id === card.dataset.id);
+      if (task && task.column !== column) {
+        await api(`/api/tasks/${task.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ column }),
+        });
+        await refresh();
+      }
+    }
+  });
+
+  card.addEventListener('pointercancel', () => {
+    card.classList.remove('dragging');
+    state.dragging = false;
+    targetBody?.querySelector('.drop-hint')?.remove();
+  });
+}
+
+function openModal(html) {
+  const root = $('#modal-root');
+  root.innerHTML = `<div class="modal-backdrop"><div class="modal">${html}</div></div>`;
+  root.querySelector('.modal-backdrop').addEventListener('click', (e) => {
+    if (e.target.classList.contains('modal-backdrop')) closeModal();
+  });
+  return root.querySelector('.modal');
+}
+
+function closeModal() {
+  $('#modal-root').innerHTML = '';
+}
+
+function openTaskModal(task = null) {
+  const isEdit = Boolean(task);
+  const modal = openModal(`
+    <h2>${isEdit ? 'Modifier la tâche' : 'Nouvelle tâche'}</h2>
+    <div class="field"><label>Titre</label>
+      <input id="f-title" value="${esc(task?.title || '')}" placeholder="Ex : Rdv dentiste Armand"></div>
+    <div class="field"><label>Note</label>
+      <textarea id="f-note" placeholder="Détails…">${esc(task?.note || '')}</textarea></div>
+    <div class="field"><label>Échéance</label>
+      <input id="f-due" type="date" value="${esc(task?.due || '')}"></div>
+    <div class="field"><label>Fenêtre</label>
+      <select id="f-board">
+        ${state.boards.map((b) => `<option value="${b.id}" ${task && task.board === b.id || (!task && b.id === state.activeBoard) ? 'selected' : ''}>${b.emoji} ${esc(b.label)}</option>`).join('')}
+      </select></div>
+    <div class="field"><label class="check">
+      <input type="checkbox" id="f-shared" ${task?.shared ? 'checked' : ''}>
+      👫 Partager avec le couple (visible par les appareils sur le même réseau VPN/WiFi)
+    </label></div>
+    <div class="row">
+      <button class="btn btn-ghost" id="f-cancel">Annuler</button>
+      <button class="btn btn-primary" id="f-save">${isEdit ? 'Enregistrer' : 'Ajouter'}</button>
+    </div>
+  `);
+  modal.querySelector('#f-cancel').addEventListener('click', closeModal);
+  modal.querySelector('#f-save').addEventListener('click', async () => {
+    const payload = {
+      title: modal.querySelector('#f-title').value,
+      note: modal.querySelector('#f-note').value,
+      due: modal.querySelector('#f-due').value || null,
+      board: modal.querySelector('#f-board').value,
+      shared: modal.querySelector('#f-shared').checked,
+    };
+    try {
+      if (isEdit) {
+        await api(`/api/tasks/${task.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      } else {
+        await api('/api/tasks', { method: 'POST', body: JSON.stringify(payload) });
+      }
+      closeModal();
+      await refresh();
+      toast(isEdit ? 'Tâche mise à jour' : 'Tâche ajoutée');
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+}
+
+function googleStatusText() {
+  const g = (state.connectors || []).find((c) => c.provider === 'google');
+  if (!g) return '';
+  if (g.status === 'authorized') return '✅ Connecté (calendar.readonly + gmail.readonly)';
+  if (g.status === 'awaiting-auth') return '⏳ Client OAuth configuré — autorisation en attente';
+  return '⚠️ Non configuré : définis GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (voir README)';
+}
+
+function openSettingsModal() {
+  const s = state.settings;
+  const modal = openModal(`
+    <h2>⚙️ Réglages</h2>
+    <div class="field"><label>Nom de cet appareil (vu par les autres sur le même réseau)</label>
+      <input id="s-devname" value="${esc(localStorage.getItem('tp-device-name') || '')}" placeholder="Téléphone de Gaël"></div>
+    <div class="field"><label>Nom du réseau partagé VPN/WiFi (laisser vide pour détection auto par sous-réseau IP)</label>
+      <input id="s-network" value="${esc(networkName)}" placeholder="ex : VPN-Maison ou WiFi-Box"></div>
+    <div class="field"><label>Prénoms des enfants (séparés par des virgules — ex : Armand)</label>
+      <input id="s-kids" value="${esc((s.enfants || []).join(', '))}" placeholder="Armand, Léa"></div>
+    <div class="row">
+      <button class="btn btn-ghost" id="s-cancel">Annuler</button>
+      <button class="btn btn-primary" id="s-save">Enregistrer</button>
+    </div>
+    <div class="field">
+      <label>Google Calendar &amp; Gmail (lecture seule)</label>
+      <div id="google-status" style="font-size:0.8rem;color:var(--muted);margin-bottom:6px">${googleStatusText()}</div>
+      <div class="row" style="margin-bottom:6px">
+        <button class="btn btn-ghost" id="btn-google-auth">🔗 Autoriser Google sur cet appareil</button>
+      </div>
+      <div class="row">
+        <input id="google-code" placeholder="ou coller ici le ?code=… (autre appareil)" style="flex:1;background:var(--panel-2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px;font-size:0.8rem">
+        <button class="btn btn-primary" id="btn-google-code">Enregistrer</button>
+      </div>
+      <small style="color:var(--muted)">L'URL d'autorisation doit être ouverte dans le navigateur du même appareil que le serveur (callback 127.0.0.1). Sinon, colle le code.</small>
+    </div>
+    <ul class="connectors">
+      <strong>Appareils sur ce réseau (${esc(state.me?.network || '')})</strong>
+      ${(state.devices || []).map((d) => `<li>${d.id === deviceId ? '📱' : '👤'} ${esc(d.name)} ${d.id === deviceId ? '(vous)' : ''}</li>`).join('') || '<li>vous seul pour le moment</li>'}
+    </ul>
+    <ul class="connectors">
+      <strong>Connecteurs</strong>
+      ${state.connectors.map((c) => `<li>${esc(c.label)} — <span class="status-${esc(c.status)}">${c.status === 'active' ? 'connecté' : 'non configuré'}</span>${c.hint ? `<br><small>${esc(c.hint)}</small>` : ''}</li>`).join('')}
+    </ul>
+    ${state.lastSync ? `<p style="color:var(--muted);font-size:0.75rem">Dernière synchronisation : ${new Date(state.lastSync).toLocaleString('fr-FR')}</p>` : ''}
+  `);
+  modal.querySelector('#s-cancel').addEventListener('click', closeModal);
+  modal.querySelector('#btn-google-auth').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/connectors/google/auth');
+      window.open(r.url, '_blank');
+      toast('Autorise Google dans l’onglet ouvert, puis reviens ici et fais 🔄');
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+  modal.querySelector('#btn-google-code').addEventListener('click', async () => {
+    const code = modal.querySelector('#google-code').value.trim();
+    try {
+      await api('/api/connectors/google/code', { method: 'POST', body: JSON.stringify({ code }) });
+      toast('✅ Google connecté');
+      closeModal();
+      await refresh();
+      await syncNow();
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+  modal.querySelector('#s-save').addEventListener('click', async () => {
+    const devName = modal.querySelector('#s-devname').value.trim();
+    networkName = modal.querySelector('#s-network').value.trim();
+    localStorage.setItem('tp-device-name', devName);
+    localStorage.setItem('tp-network', networkName);
+    await api('/api/me', { method: 'PATCH', body: JSON.stringify({ name: devName }) });
+    await api('/api/settings', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        enfants: modal.querySelector('#s-kids').value,
+      }),
+    });
+    closeModal();
+    await refresh();
+    await syncNow();
+    toast('Réglages enregistrés');
+  });
+}
+
+function renderSuggestions() {
+  const list = $('#suggestions-list');
+  if (!state.suggestions.length) {
+    list.innerHTML = '<p style="color:var(--muted);font-size:0.85rem">Aucune suggestion pour le moment. Lancez une synchronisation 🔄</p>';
+    return;
+  }
+  list.innerHTML = state.suggestions.map((s) => {
+    const due = fmtDue(s.due);
+    return `<div class="suggestion" data-key="${esc(s.key)}">
+      <div class="title">${esc(s.title)}</div>
+      ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
+      <div class="meta">
+        <span class="chip src-${esc(s.source)}">${SOURCE_LABEL[s.source] || esc(s.source)}</span>
+        ${due ? `<span class="chip due ${due.cls}">${due.label}</span>` : ''}
+        <select class="s-board">
+          ${state.boards.map((b) => `<option value="${b.id}" ${b.id === s.board ? 'selected' : ''}>${b.emoji} ${esc(b.label)}</option>`).join('')}
+        </select>
+        <label class="check" style="font-size:0.75rem;color:var(--muted)">
+          <input type="checkbox" class="s-shared" checked> 👫 partagée
+        </label>
+      </div>
+      <div class="row">
+        <button class="btn btn-primary" data-act="accept">Ajouter</button>
+        <button class="btn btn-ghost" data-act="dismiss">Ignorer</button>
+      </div>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('.suggestion').forEach((el) => {
+    el.querySelector('[data-act="accept"]').addEventListener('click', async () => {
+      const board = el.querySelector('.s-board').value;
+      const shared = el.querySelector('.s-shared').checked;
+      await api(`/api/suggestions/${encodeURIComponent(el.dataset.key)}/accept`, {
+        method: 'POST',
+        body: JSON.stringify({ board, shared }),
+      });
+      await refresh();
+      toast('Suggestion ajoutée au tableau');
+    });
+    el.querySelector('[data-act="dismiss"]').addEventListener('click', async () => {
+      await api(`/api/suggestions/${encodeURIComponent(el.dataset.key)}/dismiss`, { method: 'POST' });
+      await refresh();
+    });
+  });
+}
+
+async function syncNow() {
+  const btn = $('#btn-sync');
+  btn.disabled = true;
+  try {
+    const res = await api('/api/sync', { method: 'POST', body: '{}' });
+    await refresh();
+    toast(res.added > 0 ? `${res.added} nouvelle(s) suggestion(s)` : 'Déjà à jour');
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$('#btn-sync').addEventListener('click', syncNow);
+$('#btn-settings').addEventListener('click', openSettingsModal);
+$('#fab').addEventListener('click', () => openTaskModal());
+$('#btn-suggestions').addEventListener('click', () => $('#drawer').classList.remove('hidden'));
+$('#btn-close-drawer').addEventListener('click', () => $('#drawer').classList.add('hidden'));
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
+async function boot() {
+  try {
+    const r = await fetch('/api/health', { signal: AbortSignal.timeout(1500) });
+    MODE = r.ok ? 'server' : 'local';
+  } catch {
+    MODE = 'local';
+  }
+  await refresh();
+  if (MODE === 'server') {
+    connectEvents();
+  } else {
+    toast('Mode local sans serveur : données sur cet appareil (pas de partage 👫 ni Google)');
+  }
+}
+
+boot().catch((err) => toast(err.message));
+
+</script>
+</body>
+</html>
