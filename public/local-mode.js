@@ -58,7 +58,7 @@
       return {
         boards: window.TPEngine.BOARDS,
         columns: window.TPEngine.COLUMNS,
-        tasks: db.tasks,
+        tasks: window.TPEngine.sortTasks(db.tasks),
         suggestions: Object.values(db.suggestions).filter((s) => s.status === 'pending'),
         settings: db.settings,
         connectors: connectors(),
@@ -93,6 +93,7 @@
     if (path === '/api/tasks' && method === 'POST') {
       const title = String(body.title || '').trim();
       if (!title) throw httpish(400, 'Le titre est obligatoire');
+      const personal = window.TPEngine.isPersonal(`${title} ${body.note || ''}`);
       const t = {
         id: uid(),
         title,
@@ -101,7 +102,8 @@
         column: body.column || 'todo',
         due: body.due || null,
         source: 'manuel',
-        shared: Boolean(body.shared),
+        personal,
+        shared: personal ? false : Boolean(body.shared),
         ownerId: 'local',
         network: 'local',
         createdAt: new Date().toISOString(),
@@ -126,6 +128,8 @@
         updatedAt: new Date().toISOString(),
       });
       if (!t.title) throw httpish(400, 'Le titre est obligatoire');
+      t.personal = window.TPEngine.isPersonal(`${t.title} ${t.note || ''}`);
+      if (t.personal) t.shared = false;
       save(db);
       return t;
     }
@@ -143,6 +147,7 @@
       const s = db.suggestions[key];
       if (!s) throw httpish(404, 'Suggestion introuvable');
       if (s.status === 'accepted') return { suggestion: s, task: null };
+      const personal = window.TPEngine.isPersonal(`${s.title} ${s.note || ''}`);
       const t = {
         id: uid(),
         title: s.title,
@@ -151,7 +156,8 @@
         column: body.column || 'todo',
         due: s.due || null,
         source: s.source,
-        shared: body.shared !== undefined ? Boolean(body.shared) : true,
+        personal,
+        shared: personal ? false : (body.shared !== undefined ? Boolean(body.shared) : true),
         ownerId: 'local',
         network: 'local',
         createdAt: new Date().toISOString(),

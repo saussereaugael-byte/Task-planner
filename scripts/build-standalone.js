@@ -18,6 +18,7 @@ const engineFiles = [
   'src/engine/dates.js',
   'src/engine/boards.js',
   'src/engine/classify.js',
+  'src/engine/tasks.js',
   'src/engine/calendar.js',
   'src/engine/mail.js',
   'src/engine/travel.js',
@@ -29,7 +30,8 @@ const engineBundle = `(function () {
 ${engineFiles.map((f) => `\n/* ${f} */\n${toClassic(read(f))}`).join('\n')}
 window.TPEngine = {
   BOARDS, COLUMNS, DEFAULT_BOARD, boardById, columnById,
-  classify,
+  classify, isPersonal,
+  sortTasks, compareTasks,
   suggestionsFromCalendar, suggestionsFromMail,
   detectTrips, travelSuggestions, buildSuggestions,
   simulatedEvents, simulatedMessages,

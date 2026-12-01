@@ -40,6 +40,7 @@ body {
 .brand { font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .net-info { font-weight: 500; font-size: 0.68rem; color: var(--muted); }
 .chip.shared { background: #4a1d3a; color: #f9a8d4; }
+.chip.perso { background: #1d2f4a; color: #93c5fd; }
 .field label.check { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--text); }
 .field label.check input { width: auto; }
 
@@ -120,7 +121,10 @@ body {
   overflow-y: hidden;
   padding: 12px;
   scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
+.kanban::-webkit-scrollbar { display: none; }
 
 .column {
   flex: 0 0 78vw;
@@ -152,7 +156,11 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
 }
+.column-body::-webkit-scrollbar { display: none; }
 
 .card {
   background: var(--panel-2);
@@ -160,7 +168,7 @@ body {
   border-left: 4px solid var(--accent);
   border-radius: 10px;
   padding: 10px;
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
   cursor: grab;
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classify } from '../src/engine/classify.js';
+import { classify, isPersonal } from '../src/engine/classify.js';
 
 const settings = { enfants: ['Armand', 'Léa'], defaultBoard: 'maison' };
 
@@ -50,4 +50,18 @@ test('Contrôle technique voiture → maison', () => {
 
 test('Texte sans indice → fenêtre par défaut (maison)', () => {
   assert.equal(classify('Faire quelque chose un jour', settings), 'maison');
+});
+
+test('isPersonal : les tâches relatives à la SCI sont perso', () => {
+  assert.equal(isPersonal('Télédéclaration des résultats de la SCI — liasse 2065'), true);
+  assert.equal(isPersonal("Acompte d'IS de la SCI (relevé 2571-SD)"), true);
+  assert.equal(isPersonal('Assemblée générale de la société civile immobilière'), true);
+  assert.equal(isPersonal('Liasse 2072 de la SCI'), true);
+});
+
+test('isPersonal : le reste n\'est pas perso', () => {
+  assert.equal(isPersonal('Rdv Dentiste Armand'), false);
+  assert.equal(isPersonal('AG de la copropriété — voter le budget'), false);
+  assert.equal(isPersonal('Déclaration de revenus 2025'), false);
+  assert.equal(isPersonal(''), false);
 });

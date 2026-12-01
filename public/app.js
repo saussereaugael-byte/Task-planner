@@ -113,6 +113,12 @@ function renderTabs() {
   });
 }
 
+const PERSONAL_RE = /\bsci\b|soci[eé]t[eé] civile immobili[eè]re|imp[oô]t sur les soci[eé]t[eé]s|2065|2072/i;
+
+function isPersonalText(s) {
+  return PERSONAL_RE.test(s || '');
+}
+
 function cardHtml(t) {
   const board = boardById(t.board);
   const due = fmtDue(t.due);
@@ -121,7 +127,7 @@ function cardHtml(t) {
     <div class="title">${esc(t.title)}</div>
     ${t.note ? `<div class="note">${esc(t.note)}</div>` : ''}
     <div class="meta">
-      ${t.shared ? '<span class="chip shared" title="Tâche partagée avec les appareils du même réseau VPN/WiFi">👫 partagée</span>' : ''}
+      ${t.personal ? '<span class="chip perso" title="Tâche perso (ex : SCI) : visible uniquement sur cet appareil">🔒 perso</span>' : (t.shared ? '<span class="chip shared" title="Tâche partagée avec les appareils du même réseau VPN/WiFi">👫 partagée</span>' : '')}
       ${due ? `<span class="chip due ${due.cls}">${due.label}</span>` : ''}
       ${src ? `<span class="chip src-${esc(t.source)}">${src}</span>` : ''}
     </div>
@@ -313,6 +319,12 @@ function openTaskModal(task = null) {
     </div>
   `);
   modal.querySelector('#f-cancel').addEventListener('click', closeModal);
+  const syncSharedBox = () => {
+    const txt = `${modal.querySelector('#f-title').value} ${modal.querySelector('#f-note').value}`;
+    if (isPersonalText(txt)) modal.querySelector('#f-shared').checked = false;
+  };
+  modal.querySelector('#f-title').addEventListener('input', syncSharedBox);
+  modal.querySelector('#f-note').addEventListener('input', syncSharedBox);
   modal.querySelector('#f-save').addEventListener('click', async () => {
     const payload = {
       title: modal.querySelector('#f-title').value,
@@ -321,6 +333,7 @@ function openTaskModal(task = null) {
       board: modal.querySelector('#f-board').value,
       shared: modal.querySelector('#f-shared').checked,
     };
+    if (isPersonalText(`${payload.title} ${payload.note}`)) payload.shared = false;
     try {
       if (isEdit) {
         await api(`/api/tasks/${task.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
@@ -448,12 +461,13 @@ function renderSuggestions() {
       ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       <div class="meta">
         <span class="chip src-${esc(s.source)}">${SOURCE_LABEL[s.source] || esc(s.source)}</span>
+        ${s.personal ? '<span class="chip perso">🔒 perso</span>' : ''}
         ${due ? `<span class="chip due ${due.cls}">${due.label}</span>` : ''}
         <select class="s-board">
           ${state.boards.map((b) => `<option value="${b.id}" ${b.id === s.board ? 'selected' : ''}>${b.emoji} ${esc(b.label)}</option>`).join('')}
         </select>
         <label class="check" style="font-size:0.75rem;color:var(--muted)">
-          <input type="checkbox" class="s-shared" checked> 👫 partagée
+          <input type="checkbox" class="s-shared" ${s.personal ? '' : 'checked'}> 👫 partagée
         </label>
       </div>
       <div class="row">

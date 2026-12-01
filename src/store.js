@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BOARDS, COLUMNS, DEFAULT_BOARD } from './engine/boards.js';
+import { isPersonal } from './engine/classify.js';
+import { sortTasks } from './engine/tasks.js';
 
 const DEFAULT_SETTINGS = {
   enfants: ['Armand'],
@@ -102,7 +104,7 @@ export class Store {
   }
 
   listTasks(caller) {
-    return this.data.tasks.filter((t) => this.canSee(t, caller));
+    return sortTasks(this.data.tasks.filter((t) => this.canSee(t, caller)));
   }
 
   createTask(input, caller = { deviceId: 'anon', network: 'local' }) {
@@ -121,6 +123,8 @@ export class Store {
       updatedAt: new Date().toISOString(),
     };
     if (!task.title) throw httpError(400, 'Le titre est obligatoire');
+    task.personal = isPersonal(`${task.title} ${task.note}`);
+    if (task.personal) task.shared = false;
     this.data.tasks.push(task);
     this.save();
     return task;
@@ -137,6 +141,8 @@ export class Store {
     }
     if (patch.note !== undefined) task.note = String(patch.note);
     if (patch.shared !== undefined) task.shared = Boolean(patch.shared);
+    task.personal = isPersonal(`${task.title} ${task.note}`);
+    if (task.personal) task.shared = false;
     if (patch.board !== undefined) {
       if (!BOARDS.some((b) => b.id === patch.board)) throw httpError(400, 'Fenêtre inconnue');
       task.board = patch.board;

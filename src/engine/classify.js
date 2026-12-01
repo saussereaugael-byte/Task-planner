@@ -73,3 +73,18 @@ export function classify(text, settings = {}) {
   }
   return settings.defaultBoard || DEFAULT_BOARD;
 }
+
+// Tâches perso (ex : relatives à la SCI) : jamais partagées avec les autres
+// appareils du réseau, visibles uniquement par leur propriétaire.
+const PERSONAL_PATTERNS = [
+  /\bsci\b/,
+  'societe civile immobiliere',
+  'impot sur les societes',
+  '2065',
+  '2072',
+];
+
+export function isPersonal(text) {
+  const t = norm(text || '');
+  return PERSONAL_PATTERNS.some((p) => (typeof p.test === 'function' ? p.test(t) : t.includes(p)));
+}

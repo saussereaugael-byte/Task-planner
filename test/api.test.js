@@ -136,6 +136,51 @@ test('le serveur sert le frontend (GET /)', async () => {
   assert.match(html, /Task Planner/);
 });
 
+test('GET /api/state : tâches triées par priorité (échéance complète avec année, sans échéance en bas)', async () => {
+  const mk = (title, due) => call('/api/tasks', {
+    method: 'POST',
+    body: JSON.stringify({ title, board: 'maison', column: 'todo', due }),
+  });
+  await mk('Tâche échéance 2027', '2027-01-10');
+  await mk('Tâche en retard 2025', '2025-12-24');
+  await mk('Tâche sans échéance', null);
+  await mk('Tâche échéance 2026', '2026-06-30');
+
+  const { body } = await call('/api/state');
+  const titles = body.tasks.map((t) => t.title);
+  const iRetard = titles.indexOf('Tâche en retard 2025');
+  const i2026 = titles.indexOf('Tâche échéance 2026');
+  const i2027 = titles.indexOf('Tâche échéance 2027');
+  const iSans = titles.indexOf('Tâche sans échéance');
+  assert.ok(iRetard > -1 && i2026 > -1 && i2027 > -1 && iSans > -1);
+  assert.ok(iRetard < i2026 && i2026 < i2027, 'ordre : en retard, puis 2026, puis 2027 (année comprise)');
+  assert.ok(i2027 < iSans, 'les tâches sans échéance restent en bas');
+});
+
+test('tâche SCI = perso : créée avec shared=true mais jamais partagée (personal, shared=false)', async () => {
+  const created = await call('/api/tasks', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Télédéclaration résultats SCI — liasse 2065', board: 'professionnel', shared: true }),
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.personal, true);
+  assert.equal(created.body.shared, false, 'une tâche SCI reste perso même si shared=true est demandé');
+
+  const forced = await call(`/api/tasks/${created.body.id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ shared: true }),
+  });
+  assert.equal(forced.body.shared, false, 'impossible de partager une tâche SCI');
+  assert.equal(forced.body.personal, true);
+
+  const normal = await call('/api/tasks', {
+    method: 'POST',
+    body: JSON.stringify({ title: 'Appeler le plombier', board: 'maison', shared: true }),
+  });
+  assert.equal(normal.body.personal, false);
+  assert.equal(normal.body.shared, true);
+});
+
 test('route API inconnue → 404 JSON', async () => {
   const { status, body } = await call('/api/nope');
   assert.equal(status, 404);

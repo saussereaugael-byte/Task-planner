@@ -160,3 +160,18 @@ test('PATCH /api/me enregistre le nom de l’appareil et la liste des appareils 
   assert.deepEqual(names, ['Téléphone de Gaël', 'Téléphone du couple']);
   assert.equal(state.body.me.name, 'Téléphone de Gaël');
 });
+
+test('tâche SCI (perso) : jamais visible par le partenaire du même réseau, même si shared=true demandé', async () => {
+  const created = await call('/api/tasks', {
+    ...A, method: 'POST',
+    body: { title: 'Acompte IS de la SCI — relevé 2571-SD', board: 'professionnel', shared: true },
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.personal, true);
+  assert.equal(created.body.shared, false);
+
+  const stateA = await call('/api/state', A);
+  const stateB = await call('/api/state', B);
+  assert.ok(stateA.body.tasks.some((t) => t.id === created.body.id), 'le propriétaire voit sa tâche SCI');
+  assert.equal(stateB.body.tasks.find((t) => t.id === created.body.id), undefined, 'le partenaire ne voit pas la tâche SCI');
+});

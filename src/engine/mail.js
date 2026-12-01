@@ -1,5 +1,5 @@
 import { MONTHS_FR, addDays, norm, toISODate } from './dates.js';
-import { classify } from './classify.js';
+import { classify, isPersonal } from './classify.js';
 
 const ACTION_PATTERNS = [
   /merci de (?:m'|me |nous )?(?:envoyer|faire|préparer|preparer|réserver|reserver|payer|relancer|confirmer|transmettre|signer|vérifier|verifier|compléter|completer|remplir|organiser)/i,
@@ -37,8 +37,11 @@ export function parseDueDate(text, now = new Date()) {
   }
   m = text.match(/avant le (\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{4}))?/);
   if (m) {
-    const year = m[3] ? Number(m[3]) : now.getFullYear();
-    return toISODate(new Date(year, Number(m[2]) - 1, Number(m[1])));
+    const hasYear = Boolean(m[3]);
+    const year = hasYear ? Number(m[3]) : now.getFullYear();
+    let d = new Date(year, Number(m[2]) - 1, Number(m[1]));
+    if (!hasYear && d < now) d = new Date(year + 1, Number(m[2]) - 1, Number(m[1]));
+    return toISODate(d);
   }
   m = text.match(/\b(?:le|pour le) (\d{1,2})[\/.](\d{1,2})[\/.](\d{4})\b/);
   if (m) return toISODate(new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
@@ -72,6 +75,7 @@ export function suggestionsFromMail(messages, settings = {}, now = new Date()) {
       note: m.snippet ? m.snippet.slice(0, 200) : '',
       due: parseDueDate(text, now),
       board: classify(text, settings),
+      personal: isPersonal(text),
       source: 'mail',
       origin: m.from || '',
     });
