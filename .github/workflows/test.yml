@@ -1,0 +1,25 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # Le dépôt est en object-format sha256 : actions/checkout échoue avec
+      # "mismatched algorithms: client sha1; server sha256" (le git du runner reste
+      # en sha1). On télécharge donc les sources via l'API GitHub (tarball), sans git.
+      - name: Télécharger les sources
+        run: |
+          curl -sL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -o /tmp/sources.tar.gz \
+            "https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.head_ref || github.ref_name }}"
+          tar -xzf /tmp/sources.tar.gz -C "$GITHUB_WORKSPACE" --strip-components=1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests unitaires et API
+        run: npm test

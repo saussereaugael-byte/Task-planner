@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220">
+  <title>Task Planner — Kanban</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">✅ <span>Task Planner</span> <span id="net-info" class="net-info"></span></div>
+    <div class="actions">
+      <button id="btn-sync" class="icon-btn" title="Synchroniser calendrier & mails">🔄</button>
+      <button id="btn-suggestions" class="icon-btn" title="Suggestions">
+        💡<span id="badge-suggestions" class="badge hidden">0</span>
+      </button>
+      <button id="btn-settings" class="icon-btn" title="Réglages">⚙️</button>
+    </div>
+  </header>
+
+  <nav id="board-tabs" class="board-tabs"></nav>
+
+  <main id="kanban" class="kanban"></main>
+
+  <button id="fab" class="fab" title="Nouvelle tâche">+</button>
+
+  <section id="drawer" class="drawer hidden" aria-label="Suggestions">
+    <div class="drawer-head">
+      <h2>💡 Suggestions</h2>
+      <button id="btn-close-drawer" class="icon-btn">✕</button>
+    </div>
+    <p class="drawer-sub">Issues du calendrier, des mails, du calendrier fiscal SCI / impôts et des voyages détectés.</p>
+    <div id="suggestions-list" class="suggestions-list"></div>
+  </section>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/local-mode.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
