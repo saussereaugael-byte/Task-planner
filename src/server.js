@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -5,7 +6,13 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BOARDS, COLUMNS } from './engine/boards.js';
 import { buildSuggestions } from './engine/suggestions.js';
-import { connectorStatus, fetchCalendarEvents, fetchMailMessages } from './connectors/index.js';
+import {
+  connectorStatus,
+  createConnectorContext,
+  fetchCalendarEvents,
+  fetchMailMessages,
+} from './connectors/index.js';
+import * as google from './connectors/google.js';
 import { Store, httpError } from './store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -87,7 +94,50 @@ function getCaller(req, url) {
 
 export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}) {
   const store = new Store(dataDir);
+  const ctx = createConnectorContext({ dataDir });
   const sseClients = new Set();
+  const pendingStates = new Set();
+  let oauthListener = null;
+
+  function ensureOauthListener() {
+    if (oauthListener || !google.googleConfigured()) return oauthListener;
+    oauthListener = http.createServer(async (req, res) => {
+      const url = new URL(req.url, 'http://localhost');
+      if (url.pathname !== '/callback') {
+        res.writeHead(404).end('not found');
+        return;
+      }
+      const code = url.searchParams.get('code');
+      const state = url.searchParams.get('state') || '';
+      const error = url.searchParams.get('error');
+      const html = (title, msg) => {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+          <body style="font-family:sans-serif;background:#0b1220;color:#e6edf7;padding:24px">
+          <h1>${title}</h1><p>${msg}</p><p>Tu peux fermer cet onglet et retourner dans Task Planner.</p></body>`);
+      };
+      if (error) {
+        html('Autorisation refusée', error);
+        return;
+      }
+      if (!code || !pendingStates.has(state)) {
+        html('Code invalide', 'Le code ou l’état est invalide. Relance l’autorisation depuis Task Planner.');
+        return;
+      }
+      pendingStates.delete(state);
+      try {
+        await google.exchangeCode(dataDir, code);
+        html('✅ Google connecté', 'Calendar (lecture) et Gmail (lecture) sont autorisés. Lance une synchronisation 🔄.');
+      } catch (err) {
+        html('❌ Échec de l’échange du code', String(err.message));
+      }
+    });
+    oauthListener.unref();
+    oauthListener.listen(google.OAUTH_PORT, '127.0.0.1', () => {
+      console.log(`[oauth] callback local sur http://127.0.0.1:${google.OAUTH_PORT}/callback`);
+    });
+    return oauthListener;
+  }
 
   const ping = setInterval(() => {
     for (const c of sseClients) {
@@ -125,8 +175,8 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
 
   async function sync(caller) {
     const now = new Date();
-    const events = await fetchCalendarEvents(now);
-    const messages = await fetchMailMessages(now);
+    const events = await fetchCalendarEvents(ctx, now);
+    const messages = await fetchMailMessages(ctx, now);
     const suggestions = buildSuggestions({
       now,
       events,
@@ -140,7 +190,7 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
       added,
       pending: store.listSuggestions('pending').length,
       lastSync: store.data.meta.lastSync,
-      connectors: connectorStatus(),
+      connectors: connectorStatus(ctx),
     };
   }
 
@@ -169,7 +219,7 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
           tasks: store.listTasks(caller),
           suggestions: store.listSuggestions('pending'),
           settings: store.settings,
-          connectors: connectorStatus(),
+          connectors: connectorStatus(ctx),
           me,
           devices: store.devicesOnNetwork(caller.network),
           lastSync: store.data.meta.lastSync,
@@ -185,7 +235,34 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
       }
 
       if (p === '/api/connectors' && req.method === 'GET') {
-        return sendJson(res, 200, { connectors: connectorStatus() });
+        return sendJson(res, 200, { connectors: connectorStatus(ctx) });
+      }
+
+      if (p === '/api/connectors/google/auth' && req.method === 'GET') {
+        if (!google.googleConfigured()) {
+          throw httpError(503, 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET non définis (voir README, section Google)');
+        }
+        ensureOauthListener();
+        const state = crypto.randomUUID();
+        pendingStates.add(state);
+        return sendJson(res, 200, {
+          url: google.buildAuthUrl(state),
+          redirectUri: google.redirectUri(),
+          note: 'Ouvre cette URL dans le navigateur DU MÊME appareil que le serveur (callback 127.0.0.1). '
+            + 'Sur un autre appareil, colle le paramètre ?code= de l’URL affichée dans « Coller le code ».',
+        });
+      }
+
+      if (p === '/api/connectors/google/code' && req.method === 'POST') {
+        if (!google.googleConfigured()) {
+          throw httpError(503, 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET non définis (voir README, section Google)');
+        }
+        const body = await readBody(req);
+        const code = String(body.code || '').trim();
+        if (!code) throw httpError(400, 'Paramètre "code" requis');
+        await google.exchangeCode(dataDir, code);
+        broadcast(caller.network, { type: 'connectors', at: new Date().toISOString() });
+        return sendJson(res, 200, { ok: true, authorized: true });
       }
 
       if (p === '/api/sync' && req.method === 'POST') {
@@ -255,8 +332,18 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
   return server;
 }
 
+function loadEnvFile(file) {
+  try {
+    for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+    }
+  } catch { /* pas de .env : on utilise les variables d'environnement */ }
+}
+
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
+  loadEnvFile(path.join(__dirname, '..', '.env'));
   const port = Number(process.env.PORT || 4173);
   // Par défaut, écoute uniquement en local. Pour le partage entre deux mobiles sur
   // le même WiFi/VPN, lancer avec HOST=0.0.0.0 (réseau privé uniquement).

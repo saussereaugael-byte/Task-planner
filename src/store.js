@@ -4,9 +4,7 @@ import path from 'node:path';
 import { BOARDS, COLUMNS, DEFAULT_BOARD } from './engine/boards.js';
 
 const DEFAULT_SETTINGS = {
-  departement: '75',
   enfants: ['Armand'],
-  sciRegime: 'IR',
   defaultBoard: DEFAULT_BOARD,
 };
 
@@ -51,7 +49,7 @@ export class Store {
   }
 
   patchSettings(patch) {
-    const allowed = ['departement', 'enfants', 'sciRegime', 'defaultBoard'];
+    const allowed = ['enfants', 'defaultBoard'];
     const next = { ...this.settings };
     for (const k of allowed) {
       if (patch[k] !== undefined) next[k] = patch[k];
@@ -59,7 +57,6 @@ export class Store {
     if (typeof next.enfants === 'string') {
       next.enfants = next.enfants.split(',').map((s) => s.trim()).filter(Boolean);
     }
-    if (!['IR', 'IS'].includes(next.sciRegime)) next.sciRegime = 'IR';
     if (!BOARDS.some((b) => b.id === next.defaultBoard)) next.defaultBoard = DEFAULT_BOARD;
     this.data.settings = next;
     this.save();

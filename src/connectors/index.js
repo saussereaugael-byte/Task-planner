@@ -1,70 +1,72 @@
-import {
-  googleCalendarConfigured,
-  gmailConfigured,
-  listGmailMessages,
-  listGoogleCalendarEvents,
-} from './google.js';
+import * as google from './google.js';
 import { simulatedEvents, simulatedMessages } from './simulated.js';
 
-export function connectorStatus() {
+export function createConnectorContext({ dataDir }) {
+  return { dataDir, fetchImpl: fetch };
+}
+
+function useSimulated(ctx) {
+  return process.env.TP_USE_SIMULATED === '1' || !google.googleAuthorized(ctx.dataDir);
+}
+
+export function connectorStatus(ctx) {
+  const configured = google.googleConfigured();
+  const authorized = configured && google.googleAuthorized(ctx.dataDir);
+  const simulated = useSimulated(ctx);
+  const googleEntry = (id, type, label, scope) => ({
+    id,
+    type,
+    label,
+    provider: 'google',
+    status: authorized ? 'authorized' : configured ? 'awaiting-auth' : 'not-configured',
+    hint: authorized
+      ? `connecté (scope ${scope})`
+      : configured
+        ? 'autorise via GET /api/connectors/google/auth (à ouvrir sur cet appareil) ou colle un code'
+        : 'définir GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET (voir README)',
+  });
   return [
     {
       id: 'calendar-sim',
       type: 'calendar',
       label: 'Calendrier (données de démonstration)',
       provider: 'simulation',
-      status: 'active',
+      status: simulated ? 'active' : 'disabled',
+      hint: simulated ? null : 'désactivé : Google Calendar est connecté',
     },
     {
       id: 'mail-sim',
       type: 'mail',
       label: 'Boîte mail (données de démonstration)',
       provider: 'simulation',
-      status: 'active',
+      status: simulated ? 'active' : 'disabled',
+      hint: simulated ? null : 'désactivé : Gmail est connecté',
     },
-    {
-      id: 'google-calendar',
-      type: 'calendar',
-      label: 'Google Calendar',
-      provider: 'google',
-      status: googleCalendarConfigured() ? 'active' : 'not-configured',
-      hint: googleCalendarConfigured()
-        ? null
-        : 'Définir GOOGLE_ACCESS_TOKEN (et GOOGLE_CALENDAR_ID) pour activer.',
-    },
-    {
-      id: 'gmail',
-      type: 'mail',
-      label: 'Gmail',
-      provider: 'google',
-      status: gmailConfigured() ? 'active' : 'not-configured',
-      hint: gmailConfigured()
-        ? null
-        : 'Définir GMAIL_ACCESS_TOKEN (ou GOOGLE_ACCESS_TOKEN) pour activer.',
-    },
+    googleEntry('google-calendar', 'calendar', 'Google Calendar', 'calendar.readonly'),
+    googleEntry('gmail', 'mail', 'Gmail', 'gmail.readonly'),
   ];
 }
 
-export async function fetchCalendarEvents(now = new Date()) {
-  const events = [...simulatedEvents(now)];
-  if (googleCalendarConfigured()) {
+export async function fetchCalendarEvents(ctx, now = new Date()) {
+  if (!useSimulated(ctx)) {
     try {
-      events.push(...(await listGoogleCalendarEvents(now)));
+      const token = await google.getAccessToken(ctx.dataDir, ctx.fetchImpl);
+      return await google.listGoogleCalendarEvents(token, now, ctx.fetchImpl);
     } catch (err) {
-      console.error('[connecteur] Google Calendar:', err.message);
+      console.error('[connecteur] Google Calendar indisponible, repli sur la démo :', err.message);
     }
   }
-  return events;
+  return simulatedEvents(now);
 }
 
-export async function fetchMailMessages(now = new Date()) {
-  const messages = [...simulatedMessages(now)];
-  if (gmailConfigured()) {
+export async function fetchMailMessages(ctx, now = new Date()) {
+  if (!useSimulated(ctx)) {
     try {
-      messages.push(...(await listGmailMessages(now)));
+      const token = await google.getAccessToken(ctx.dataDir, ctx.fetchImpl);
+      return await google.listGmailMessages(token, ctx.fetchImpl);
     } catch (err) {
-      console.error('[connecteur] Gmail:', err.message);
+      console.error('[connecteur] Gmail indisponible, repli sur la démo :', err.message);
     }
   }
-  return messages;
+  return simulatedMessages(now);
 }

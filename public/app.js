@@ -333,6 +333,14 @@ function openTaskModal(task = null) {
   });
 }
 
+function googleStatusText() {
+  const g = (state.connectors || []).find((c) => c.provider === 'google');
+  if (!g) return '';
+  if (g.status === 'authorized') return '✅ Connecté (calendar.readonly + gmail.readonly)';
+  if (g.status === 'awaiting-auth') return '⏳ Client OAuth configuré — autorisation en attente';
+  return '⚠️ Non configuré : définis GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (voir README)';
+}
+
 function openSettingsModal() {
   const s = state.settings;
   const modal = openModal(`
@@ -341,18 +349,23 @@ function openSettingsModal() {
       <input id="s-devname" value="${esc(localStorage.getItem('tp-device-name') || '')}" placeholder="Téléphone de Gaël"></div>
     <div class="field"><label>Nom du réseau partagé VPN/WiFi (laisser vide pour détection auto par sous-réseau IP)</label>
       <input id="s-network" value="${esc(networkName)}" placeholder="ex : VPN-Maison ou WiFi-Box"></div>
-    <div class="field"><label>Département (pour les échéances de déclaration de revenus)</label>
-      <input id="s-dept" value="${esc(s.departement || '')}" inputmode="numeric" placeholder="75"></div>
     <div class="field"><label>Prénoms des enfants (séparés par des virgules — ex : Armand)</label>
       <input id="s-kids" value="${esc((s.enfants || []).join(', '))}" placeholder="Armand, Léa"></div>
-    <div class="field"><label>Régime fiscal de la SCI</label>
-      <select id="s-regime">
-        <option value="IR" ${s.sciRegime === 'IR' ? 'selected' : ''}>IR (formulaire 2072)</option>
-        <option value="IS" ${s.sciRegime === 'IS' ? 'selected' : ''}>IS (liasse 2065 + acomptes)</option>
-      </select></div>
     <div class="row">
       <button class="btn btn-ghost" id="s-cancel">Annuler</button>
       <button class="btn btn-primary" id="s-save">Enregistrer</button>
+    </div>
+    <div class="field">
+      <label>Google Calendar &amp; Gmail (lecture seule)</label>
+      <div id="google-status" style="font-size:0.8rem;color:var(--muted);margin-bottom:6px">${googleStatusText()}</div>
+      <div class="row" style="margin-bottom:6px">
+        <button class="btn btn-ghost" id="btn-google-auth">🔗 Autoriser Google sur cet appareil</button>
+      </div>
+      <div class="row">
+        <input id="google-code" placeholder="ou coller ici le ?code=… (autre appareil)" style="flex:1;background:var(--panel-2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px;font-size:0.8rem">
+        <button class="btn btn-primary" id="btn-google-code">Enregistrer</button>
+      </div>
+      <small style="color:var(--muted)">L'URL d'autorisation doit être ouverte dans le navigateur du même appareil que le serveur (callback 127.0.0.1). Sinon, colle le code.</small>
     </div>
     <ul class="connectors">
       <strong>Appareils sur ce réseau (${esc(state.me?.network || '')})</strong>
@@ -365,6 +378,27 @@ function openSettingsModal() {
     ${state.lastSync ? `<p style="color:var(--muted);font-size:0.75rem">Dernière synchronisation : ${new Date(state.lastSync).toLocaleString('fr-FR')}</p>` : ''}
   `);
   modal.querySelector('#s-cancel').addEventListener('click', closeModal);
+  modal.querySelector('#btn-google-auth').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/connectors/google/auth');
+      window.open(r.url, '_blank');
+      toast('Autorise Google dans l’onglet ouvert, puis reviens ici et fais 🔄');
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+  modal.querySelector('#btn-google-code').addEventListener('click', async () => {
+    const code = modal.querySelector('#google-code').value.trim();
+    try {
+      await api('/api/connectors/google/code', { method: 'POST', body: JSON.stringify({ code }) });
+      toast('✅ Google connecté');
+      closeModal();
+      await refresh();
+      await syncNow();
+    } catch (err) {
+      alert(err.message);
+    }
+  });
   modal.querySelector('#s-save').addEventListener('click', async () => {
     const devName = modal.querySelector('#s-devname').value.trim();
     networkName = modal.querySelector('#s-network').value.trim();
@@ -374,9 +408,7 @@ function openSettingsModal() {
     await api('/api/settings', {
       method: 'PATCH',
       body: JSON.stringify({
-        departement: modal.querySelector('#s-dept').value,
         enfants: modal.querySelector('#s-kids').value,
-        sciRegime: modal.querySelector('#s-regime').value,
       }),
     });
     closeModal();

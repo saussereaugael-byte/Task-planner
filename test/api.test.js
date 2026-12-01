@@ -80,9 +80,9 @@ test('POST /api/sync génère des suggestions classées (calendrier, mail, SCI, 
   const devis = s.find((x) => x.key === 'mail-mail-client-dupont');
   assert.equal(devis.board, 'professionnel');
 
-  assert.ok(s.some((x) => x.source === 'sci' && /2072|2065/.test(x.title)), 'suggestion SCI présente');
-  assert.ok(s.some((x) => x.source === 'impots' && /Déclaration de revenus/.test(x.title)), 'suggestion impôts présente');
-  assert.ok(s.some((x) => x.source === 'voyage' && /repas/i.test(x.title)), 'suggestion voyage (repas) présente');
+  assert.ok(!s.some((x) => x.source === 'sci' || x.source === 'impots'), 'aucune suggestion inventée (SCI/impôts) dans le flux');
+  assert.ok(s.every((x) => ['calendrier', 'mail', 'voyage'].includes(x.source)), 'suggestions = connecteurs uniquement');
+  assert.ok(s.some((x) => x.source === 'voyage' && /repas/i.test(x.title)), 'suggestion voyage (repas) présente (voyage détecté dans un mail)');
   assert.ok(s.some((x) => x.source === 'voyage' && /activité/i.test(x.title)), 'suggestion voyage (activité) présente');
 });
 
@@ -104,7 +104,7 @@ test('acceptation d’une suggestion crée une tâche dans la bonne fenêtre', a
 
 test('refus d’une suggestion la retire de la liste', async () => {
   const before = await call('/api/state');
-  const s = before.body.suggestions.find((x) => x.source === 'impots');
+  const s = before.body.suggestions.find((x) => x.source === 'mail');
   const res = await call(`/api/suggestions/${encodeURIComponent(s.key)}/dismiss`, { method: 'POST' });
   assert.equal(res.status, 200);
   const after = await call('/api/state');
@@ -120,14 +120,12 @@ test('une suggestion refusée ne réapparaît pas au sync suivant', async () => 
   }
 });
 
-test('PATCH /api/settings enregistre département et régime SCI', async () => {
+test('PATCH /api/settings enregistre les prénoms des enfants', async () => {
   const res = await call('/api/settings', {
     method: 'PATCH',
-    body: JSON.stringify({ departement: '01', sciRegime: 'IS', enfants: 'Armand, Léa' }),
+    body: JSON.stringify({ enfants: 'Armand, Léa' }),
   });
   assert.equal(res.status, 200);
-  assert.equal(res.body.departement, '01');
-  assert.equal(res.body.sciRegime, 'IS');
   assert.deepEqual(res.body.enfants, ['Armand', 'Léa']);
 });
 
