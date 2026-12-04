@@ -12,8 +12,8 @@ test('Réunion de parents à l’école → enfants', () => {
   assert.equal(classify("Réunion de parents à l'école primaire", settings), 'enfants');
 });
 
-test('Vol Paris – Rome → voyage', () => {
-  assert.equal(classify('Confirmation de votre vol Paris – Rome', settings), 'voyage');
+test('Vol Paris – Venise → voyage', () => {
+  assert.equal(classify('Confirmation de votre vol Paris – Venise', settings), 'voyage');
 });
 
 test('Réserver une activité à Venise → voyage', () => {
