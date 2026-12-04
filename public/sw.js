@@ -1,4 +1,4 @@
-const CACHE = 'task-planner-v2';
+const CACHE = 'task-planner-v3';
 const ASSETS = [
   '/',
   '/index.html',
@@ -29,6 +29,17 @@ self.addEventListener('fetch', (event) => {
         JSON.stringify({ error: 'Hors ligne' }),
         { status: 503, headers: { 'Content-Type': 'application/json' } },
       )),
+    );
+    return;
+  }
+  const isCode = url.pathname === '/' || url.pathname.endsWith('.html') || url.pathname.endsWith('.js');
+  if (isCode) {
+    event.respondWith(
+      fetch(event.request).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(event.request, copy));
+        return res;
+      }).catch(() => caches.match(event.request)),
     );
     return;
   }
