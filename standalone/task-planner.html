@@ -1187,17 +1187,21 @@ function simulatedEvents(now = new Date()) {
 }
 
 function simulatedMessages(now = new Date()) {
-  const d1 = addDays(now, 20);
-  const d2 = addDays(now, 27);
+  const year =
+    now > new Date(now.getFullYear(), 11, 29)
+      ? now.getFullYear() + 1
+      : now.getFullYear();
+  const d1 = new Date(year, 11, 24);
+  const d2 = new Date(year, 11, 29);
   const dueSyndic = frDate(addDays(now, 5));
   const dueDevis = frDate(addDays(now, 3));
 
   return [
     {
-      id: 'mail-vol-rome',
+      id: 'mail-vol-venise',
       from: 'Air France <confirmations@airfrance.fr>',
-      subject: `Confirmation de votre vol Paris – Rome du ${d1.getDate()} au ${d2.getDate()} ${frDate(d1).split(' ')[1]} ${d1.getFullYear()}`,
-      snippet: `Vol AF1234 Paris CDG → Rome FCO le ${frDate(d1)} à 08h30, retour le ${frDate(d2)} à 19h45. Référence dossier ABC123. Le check-in en ligne ouvre 48h avant le départ.`,
+      subject: `Confirmation de votre vol Paris – Venise du ${d1.getDate()} au ${d2.getDate()} ${frDate(d1).split(' ')[1]} ${d1.getFullYear()}`,
+      snippet: `Vol AF1234 Paris CDG → Venise VCE le ${frDate(d1)} à 08h30, retour le ${frDate(d2)} à 19h45. Référence dossier ABC123. Le check-in en ligne ouvre 48h avant le départ.`,
     },
     {
       id: 'mail-syndic',
