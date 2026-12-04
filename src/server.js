@@ -14,6 +14,7 @@ import {
 } from './connectors/index.js';
 import * as google from './connectors/google.js';
 import * as microsoft from './connectors/microsoft.js';
+import * as mistral from './connectors/mistral.js';
 import { Store, httpError } from './store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -275,6 +276,20 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
 
       if (p === '/api/connectors' && req.method === 'GET') {
         return sendJson(res, 200, { connectors: connectorStatus(ctx) });
+      }
+
+      if (p === '/api/connectors/mistral/key' && req.method === 'PUT') {
+        const body = await readBody(req);
+        const key = String(body.key || '').trim();
+        if (!key) throw httpError(400, 'Paramètre "key" requis');
+        mistral.saveStoredKey(dataDir, key);
+        broadcast(caller.network, { type: 'connectors', at: new Date().toISOString() });
+        return sendJson(res, 200, { ok: true, authorized: true });
+      }
+      if (p === '/api/connectors/mistral/key' && req.method === 'DELETE') {
+        mistral.deleteStoredKey(dataDir);
+        broadcast(caller.network, { type: 'connectors', at: new Date().toISOString() });
+        return sendJson(res, 200, { ok: true, authorized: mistral.mistralAuthorized(dataDir) });
       }
 
       const connectorMatch = p.match(/^\/api\/connectors\/(google|microsoft)\/(auth|code)$/);

@@ -86,6 +86,73 @@ test('callCalendarTool : erreur HTTP propagée avec le détail', async () => {
   );
 });
 
+test('saveStoredKey : clé stockée en 0600 dans dataDir, utilisée sans variable d\u2019environnement', async () => {
+  const saved = process.env.MISTRAL_API_KEY;
+  delete process.env.MISTRAL_API_KEY;
+  try {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-mistral-key-'));
+    assert.equal(mistral.mistralAuthorized(dataDir), false);
+    mistral.saveStoredKey(dataDir, 'cle-depuis-ui');
+    const file = path.join(dataDir, 'mistral-key.json');
+    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    assert.equal(mistral.loadStoredKey(dataDir), 'cle-depuis-ui');
+    assert.equal(mistral.mistralAuthorized(dataDir), true);
+    assert.equal(mistral.apiKey(dataDir), 'cle-depuis-ui');
+    assert.equal(mistral.deleteStoredKey(dataDir), true);
+    assert.equal(mistral.mistralAuthorized(dataDir), false);
+    process.env.MISTRAL_API_KEY = 'cle-env';
+    mistral.saveStoredKey(dataDir, 'cle-fichier');
+    assert.equal(mistral.apiKey(dataDir), 'cle-env', 'la variable d\u2019environnement a priorit\u00e9');
+  } finally {
+    if (saved === undefined) delete process.env.MISTRAL_API_KEY;
+    else process.env.MISTRAL_API_KEY = saved;
+  }
+});
+
+test('API : PUT /api/connectors/mistral/key active le connecteur, DELETE le d\u00e9sactive', async () => {
+  const saved = process.env.MISTRAL_API_KEY;
+  delete process.env.MISTRAL_API_KEY;
+  try {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-mistral-key-api-'));
+    const server = createServer({ dataDir });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const call = async (p, o = {}) => {
+      const res = await fetch(base + p, {
+        method: o.method || 'GET',
+        headers: { 'Content-Type': 'application/json', 'x-device-id': 't1' },
+        body: o.body ? JSON.stringify(o.body) : undefined,
+      });
+      return { status: res.status, body: await res.json().catch(() => null) };
+    };
+
+    let state = await call('/api/state');
+    assert.equal(state.body.connectors.find((c) => c.id === 'mistral-google-calendar').status, 'not-configured');
+
+    const bad = await call('/api/connectors/mistral/key', { method: 'PUT', body: {} });
+    assert.equal(bad.status, 400);
+
+    const put = await call('/api/connectors/mistral/key', { method: 'PUT', body: { key: 'cle-ui' } });
+    assert.equal(put.status, 200);
+    assert.equal(put.body.authorized, true);
+
+    state = await call('/api/state');
+    const mc = state.body.connectors.find((c) => c.id === 'mistral-google-calendar');
+    assert.equal(mc.status, 'authorized');
+
+    const del = await call('/api/connectors/mistral/key', { method: 'DELETE' });
+    assert.equal(del.status, 200);
+    assert.equal(del.body.authorized, false);
+    state = await call('/api/state');
+    assert.equal(state.body.connectors.find((c) => c.id === 'mistral-google-calendar').status, 'not-configured');
+
+    server.close();
+  } finally {
+    if (saved === undefined) delete process.env.MISTRAL_API_KEY;
+    else process.env.MISTRAL_API_KEY = saved;
+  }
+});
+
 test('sans MISTRAL_API_KEY, le connecteur est not-configured et la synchro retombe en simulation', async () => {
   const saved = process.env.MISTRAL_API_KEY;
   delete process.env.MISTRAL_API_KEY;
