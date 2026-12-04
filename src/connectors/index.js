@@ -11,7 +11,7 @@ function useSimulated(ctx) {
   return process.env.TP_USE_SIMULATED === '1'
     || !(google.googleAuthorized(ctx.dataDir)
       || microsoft.microsoftAuthorized(ctx.dataDir)
-      || mistral.mistralAuthorized());
+      || mistral.mistralAuthorized(ctx.dataDir));
 }
 
 export function connectorStatus(ctx) {
@@ -19,7 +19,7 @@ export function connectorStatus(ctx) {
   const googleAuthorized = googleConfigured && google.googleAuthorized(ctx.dataDir);
   const msConfigured = microsoft.microsoftConfigured();
   const msAuthorized = msConfigured && microsoft.microsoftAuthorized(ctx.dataDir);
-  const mistralAuthorized = mistral.mistralAuthorized();
+  const mistralAuthorized = mistral.mistralAuthorized(ctx.dataDir);
   const simulated = useSimulated(ctx);
   const realEntry = (id, type, label, provider, configured, authorized, scope, envHint) => ({
     id,
@@ -95,10 +95,10 @@ async function fetchFromRealProviders(ctx, now, kind) {
       source: 'microsoft',
     },
     {
-      authorized: kind === 'calendar' && mistral.mistralAuthorized(),
+      authorized: kind === 'calendar' && mistral.mistralAuthorized(ctx.dataDir),
       label: 'Google Calendar (Mistral)',
       getToken: async () => null,
-      list: async () => mistral.listMistralCalendarEvents(now, ctx.fetchImpl),
+      list: async () => mistral.listMistralCalendarEvents(now, ctx.fetchImpl, ctx.dataDir),
       source: 'mistral',
     },
   ];

@@ -1630,6 +1630,21 @@ function providerBlock(provider) {
     </div>`;
 }
 
+function mistralBlock() {
+  const c = (state.connectors || []).find((x) => x.provider === 'mistral');
+  const status = c && c.status === 'authorized' ? '\u2705 Connect\u00e9' : '\u26a0\ufe0f Non configur\u00e9';
+  return `
+    <div class="field">
+      <label>Google Calendar (connecteur Mistral) — clé API Mistral</label>
+      <div id="mistral-status" style="font-size:0.8rem;color:var(--muted);margin-bottom:6px">${status}</div>
+      <div class="row">
+        <input id="mistral-key" type="password" placeholder="MISTRAL_API_KEY…" style="flex:1;background:var(--panel-2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px;font-size:0.8rem">
+        <button class="btn btn-primary" id="btn-mistral-key">Enregistrer</button>
+      </div>
+      <small style="color:var(--muted)">Clé API Mistral (console.mistral.ai → API keys). Stockée uniquement sur le serveur (fichier 0600), utilisée si aucun MISTRAL_API_KEY n'est défini dans .env.</small>
+    </div>`;
+}
+
 function openSettingsModal() {
   const s = state.settings;
   const modal = openModal(`
@@ -1646,6 +1661,7 @@ function openSettingsModal() {
     </div>
     ${providerBlock('google')}
     ${providerBlock('microsoft')}
+    ${mistralBlock()}
     <ul class="connectors">
       <strong>Appareils sur ce réseau (${esc(state.me?.network || '')})</strong>
       ${(state.devices || []).map((d) => `<li>${d.id === deviceId ? '📱' : '👤'} ${esc(d.name)} ${d.id === deviceId ? '(vous)' : ''}</li>`).join('') || '<li>vous seul pour le moment</li>'}
@@ -1680,6 +1696,18 @@ function openSettingsModal() {
       }
     });
   }
+  modal.querySelector('#btn-mistral-key').addEventListener('click', async () => {
+    const key = modal.querySelector('#mistral-key').value.trim();
+    try {
+      await api('/api/connectors/mistral/key', { method: 'PUT', body: JSON.stringify({ key }) });
+      toast('✅ Clé API Mistral enregistrée — connecteur connecté');
+      closeModal();
+      await refresh();
+      await syncNow();
+    } catch (err) {
+      alert(err.message);
+    }
+  });
   modal.querySelector('#s-save').addEventListener('click', async () => {
     const devName = modal.querySelector('#s-devname').value.trim();
     networkName = modal.querySelector('#s-network').value.trim();
