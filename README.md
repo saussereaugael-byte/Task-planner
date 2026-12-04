@@ -55,7 +55,7 @@ Transférer ce fichier sur le téléphone (téléchargement, cloud, mail…) et 
 
 Si au moins un connecteur réel (Google et/ou Outlook) est autorisé, la synchro 🔄 agrège **tous** les fournisseurs autorisés (calendriers et/ou mails). Sinon, elle retombe sur les données de démonstration. `POST /api/sync` renvoie désormais `sources: {calendar, mail}` (ex : `google`, `microsoft`, `google+microsoft`, `simulation`) et `warnings` : si un fournisseur autorisé échoue (token expiré, API désactivée…), la synchro le signale explicitement et retombe sur la démonstration pour cette source — plus de repli silencieux.
 
-Les connecteurs de démonstration injectent : *Rdv Dentiste Armand*, réunion client, contrôle technique, réunion de parents, rdv banque, un mail de confirmation de **vol Paris – Rome** (détecté comme voyage à venir), un mail de syndic et un devis client avec échéance.
+Les connecteurs de démonstration injectent : *Rdv Dentiste Armand*, réunion client, contrôle technique, réunion de parents, rdv banque, un mail de confirmation de **vol Paris – Venise** (détecté comme voyage à venir), un mail de syndic et un devis client avec échéance.
 
 Bouton **🔄** (ou `POST /api/sync`) : récupère les événements calendrier et les mails des connecteurs actifs, en extrait les suggestions (et rien d'autre), et les pousse dans la liste 💡. Une suggestion refusée ne réapparaît pas.
 
