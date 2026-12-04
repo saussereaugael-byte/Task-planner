@@ -5,22 +5,24 @@ import { detectTrips, travelSuggestions } from '../src/engine/travel.js';
 const now = new Date();
 
 test('détection d’un voyage à venir depuis un mail de confirmation de vol', () => {
-  const d1 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 20);
-  const d2 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 27);
+  const year =
+    now > new Date(now.getFullYear(), 11, 29)
+      ? now.getFullYear() + 1
+      : now.getFullYear();
+  const d1 = new Date(year, 11, 24);
+  const d2 = new Date(year, 11, 29);
   const months = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
   const msg = {
     id: 'm1',
     from: 'Air France',
-    subject: `Confirmation de votre vol Paris – Rome du ${d1.getDate()} au ${d2.getDate()} ${months[d1.getMonth()]} ${d1.getFullYear()}`,
-    snippet: 'Vol AF1234 Paris CDG → Rome FCO.',
+    subject: `Confirmation de votre vol Paris – Venise du ${d1.getDate()} au ${d2.getDate()} ${months[d1.getMonth()]} ${d1.getFullYear()}`,
+    snippet: 'Vol AF1234 Paris CDG → Venise VCE.',
   };
   const trips = detectTrips([msg], now);
   assert.equal(trips.length, 1);
-  assert.equal(trips[0].destination, 'Rome');
-  const y = d1.getFullYear();
-  const m = String(d1.getMonth() + 1).padStart(2, '0');
-  const d = String(d1.getDate()).padStart(2, '0');
-  assert.equal(trips[0].start, `${y}-${m}-${d}`);
+  assert.equal(trips[0].destination, 'Venise');
+  assert.equal(trips[0].start, `${year}-12-24`);
+  assert.equal(trips[0].end, `${year}-12-29`);
 });
 
 test('un voyage passé est ignoré', () => {
@@ -34,17 +36,17 @@ test('un voyage passé est ignoré', () => {
 });
 
 test('suggestions voyage : repas, activité, check-in, valise, papiers, billets', () => {
-  const trips = [{ destination: 'Rome', start: '2026-06-12', end: '2026-06-19', source: 'mail vol' }];
+  const trips = [{ destination: 'Venise', start: '2026-12-24', end: '2026-12-29', source: 'mail vol' }];
   const s = travelSuggestions(trips);
   const titles = s.map((x) => x.title);
-  assert.ok(titles.some((t) => /Réserver les repas à Rome/.test(t)));
-  assert.ok(titles.some((t) => /Réserver une activité à Rome/.test(t)));
-  assert.ok(titles.some((t) => /Check-in en ligne pour Rome/.test(t)));
-  assert.ok(titles.some((t) => /valise pour Rome/.test(t)));
-  assert.ok(titles.some((t) => /passeport \/ visa pour Rome/.test(t)));
+  assert.ok(titles.some((t) => /Réserver les repas à Venise/.test(t)));
+  assert.ok(titles.some((t) => /Réserver une activité à Venise/.test(t)));
+  assert.ok(titles.some((t) => /Check-in en ligne pour Venise/.test(t)));
+  assert.ok(titles.some((t) => /valise pour Venise/.test(t)));
+  assert.ok(titles.some((t) => /passeport \/ visa pour Venise/.test(t)));
   assert.ok(s.every((x) => x.board === 'voyage'));
   const repas = s.find((x) => /repas/.test(x.title));
-  assert.equal(repas.due, '2026-06-05');
+  assert.equal(repas.due, '2026-12-17');
   const checkin = s.find((x) => /Check-in/.test(x.title));
-  assert.equal(checkin.due, '2026-06-11');
+  assert.equal(checkin.due, '2026-12-23');
 });
