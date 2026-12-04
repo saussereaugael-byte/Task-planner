@@ -68,6 +68,26 @@ export function connectorStatus(ctx) {
         ? `connecté via le connecteur ${mistral.calendarConnectorName()}`
         : 'définir MISTRAL_API_KEY (voir README, section Connecteur Mistral)',
     },
+    {
+      id: 'mistral-gmail',
+      type: 'mail',
+      label: 'Gmail (connecteur Mistral)',
+      provider: 'mistral',
+      status: mistralAuthorized ? 'authorized' : 'not-configured',
+      hint: mistralAuthorized
+        ? `connecté via le connecteur ${mistral.gmailConnectorName()}`
+        : 'définir MISTRAL_API_KEY (voir README, section Connecteur Mistral)',
+    },
+    {
+      id: 'mistral-outlook-mail',
+      type: 'mail',
+      label: 'Outlook Mail (connecteur Mistral)',
+      provider: 'mistral',
+      status: mistralAuthorized ? 'authorized' : 'not-configured',
+      hint: mistralAuthorized
+        ? `connecté via le connecteur ${mistral.outlookConnectorName()}`
+        : 'définir MISTRAL_API_KEY (voir README, section Connecteur Mistral)',
+    },
   ];
 }
 
@@ -100,6 +120,20 @@ async function fetchFromRealProviders(ctx, now, kind) {
       getToken: async () => null,
       list: async () => mistral.listMistralCalendarEvents(now, ctx.fetchImpl, ctx.dataDir),
       source: 'mistral',
+    },
+    {
+      authorized: kind === 'mail' && mistral.mistralAuthorized(ctx.dataDir),
+      label: 'Gmail (Mistral)',
+      getToken: async () => null,
+      list: async () => mistral.listMistralGmailMessages(ctx.fetchImpl, ctx.dataDir),
+      source: 'mistral-gmail',
+    },
+    {
+      authorized: kind === 'mail' && mistral.mistralAuthorized(ctx.dataDir),
+      label: 'Outlook Mail (Mistral)',
+      getToken: async () => null,
+      list: async () => mistral.listMistralOutlookMessages(ctx.fetchImpl, ctx.dataDir),
+      source: 'mistral-outlook',
     },
   ];
   for (const prov of providers) {
