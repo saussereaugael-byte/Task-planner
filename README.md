@@ -85,7 +85,7 @@ Les tokens sont stockés dans `data/microsoft-tokens.json` (permissions `0600`, 
 
 Alternative sans OAuth local : l'app appelle le **connecteur `google_calendar` de Mistral** à travers la gateway des connecteurs (`POST https://api.mistral.ai/v1/connectors/google_calendar/tools/list_events/call`), authentifiée par une clé API Mistral.
 
-1. **Console Mistral** (console.mistral.ai) : créer une **clé API** (section *API keys*) et connecter le connecteur **`google_calendar`** pour ce compte (Studio → Context → Connectors, puis l'onglet *Credentials* / flujo OAuth du calendrier Google cible).
+1. **Console Mistral** (console.mistral.ai) : créer une **clé API** (section *API keys*) et connecter le connecteur **`google_calendar`** pour ce compte (Studio → Context → Connectors, puis l'onglet *Credentials* / flux OAuth du calendrier Google cible).
 2. Copier la clé dans `.env` : `MISTRAL_API_KEY=...` (voir `.env.example`), puis relancer `npm start`.
 3. ⚙️ le panneau affiche alors **« Google Calendar (connecteur Mistral) — connecté »** et 🔃 la synchro agrège cette source (`sources.calendar` peut valoir `mistral`, ou `google+mistral`, etc.).
 
