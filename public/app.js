@@ -349,6 +349,25 @@ function openTaskModal(task = null) {
   });
 }
 
+function syncBlock() {
+  const devices = state.devices || [];
+  const options = devices.length
+    ? devices.map((d) => `<option value="${esc(d.id)}"${d.id === deviceId ? ' selected' : ''}>${esc(d.name || d.id)}${d.id === deviceId ? ' (cet appareil)' : ''}</option>`).join('')
+    : `<option value="${esc(deviceId)}" selected>cet appareil (${esc(deviceId)})</option>`;
+  return `
+    <div class="field">
+      <label>Synchronisation</label>
+      <div class="row" style="margin-bottom:6px">
+        <select id="s-sync-from" style="flex:1;background:var(--panel-2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px;font-size:0.8rem">${options}</select>
+        <button class="btn btn-primary" id="btn-sync-from">Synchroniser depuis…</button>
+      </div>
+      <div class="row">
+        <button class="btn btn-ghost" id="btn-push-shared">👫 Envoyer les tâches partagées à ce réseau</button>
+      </div>
+      <small style="color:var(--muted)">« Synchroniser depuis… » lance la synchro 🔃 (calendrier + mails) en l'attribuant à l'appareil choisi. « Envoyer » notifie les autres appareils du réseau pour qu'ils rafraîchissent les tâches partagées.</small>
+    </div>`;
+}
+
 function mistralBlock() {
   const c = (state.connectors || []).find((x) => x.provider === 'mistral');
   const status = c && c.status === 'authorized' ? '\u2705 Connect\u00e9' : '\u26a0\ufe0f Non configur\u00e9';
@@ -379,6 +398,7 @@ function openSettingsModal() {
       <button class="btn btn-primary" id="s-save">Enregistrer</button>
     </div>
     ${mistralBlock()}
+    ${syncBlock()}
     <ul class="connectors">
       <strong>Appareils sur ce réseau (${esc(state.me?.network || '')})</strong>
       ${(state.devices || []).map((d) => `<li>${d.id === deviceId ? '📱' : '👤'} ${esc(d.name)} ${d.id === deviceId ? '(vous)' : ''}</li>`).join('') || '<li>vous seul pour le moment</li>'}
@@ -398,6 +418,20 @@ function openSettingsModal() {
       closeModal();
       await refresh();
       await syncNow();
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+  modal.querySelector('#btn-sync-from').addEventListener('click', async () => {
+    const from = modal.querySelector('#s-sync-from').value;
+    closeModal();
+    await syncNow(from);
+  });
+  modal.querySelector('#btn-push-shared').addEventListener('click', async () => {
+    try {
+      const res = await api('/api/tasks/push-shared', { method: 'POST', body: '{}' });
+      toast(res.sent > 0 ? `👫 ${res.sent} tâche(s) partagée(s) envoyée(s) à ce réseau` : 'Aucune tâche partagée sur ce réseau');
+      await refresh();
     } catch (err) {
       alert(err.message);
     }
@@ -467,11 +501,11 @@ function renderSuggestions() {
   });
 }
 
-async function syncNow() {
+async function syncNow(fromDevice) {
   const btn = $('#btn-sync');
   btn.disabled = true;
   try {
-    const res = await api('/api/sync', { method: 'POST', body: '{}' });
+    const res = await api('/api/sync', { method: 'POST', body: JSON.stringify(fromDevice ? { device: fromDevice } : {}) });
     await refresh();
     if (res.warnings && res.warnings.length) {
       toast(`⚠️ ${res.warnings.join(' · ')} — repli sur les données de démonstration`);

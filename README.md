@@ -99,7 +99,8 @@ Variables optionnelles : `MISTRAL_API_BASE_URL` (défaut `https://api.mistral.ai
 - `POST /api/tasks` (body `{title, note?, board?, column?, due?, shared?}`) · `PATCH /api/tasks/:id` · `DELETE /api/tasks/:id`
 - `GET /api/events` — flux SSE `update` (temps réel, filtré par réseau)
 - `PATCH /api/me` — `{name}` (nom de l'appareil)
-- `POST /api/sync` — synchronisation connecteurs + génération des suggestions
+- `POST /api/sync` — synchronisation connecteurs + génération des suggestions (body optionnel `{device}` : appareil auquel attribuer la synchro, choisi dans ⚙️ « Synchroniser depuis… »)
+- `POST /api/tasks/push-shared` — notifie le réseau (SSE) avec les tâches partagées visibles (« Envoyer les tâches partagées 👫 » dans ⚙️) ; réponse `{sent, taskIds, from}`
 - `POST /api/suggestions/:key/accept` (body `{board?, shared?}`) · `POST /api/suggestions/:key/dismiss`
 - `PATCH /api/settings` — `{enfants, defaultBoard}`
 - `GET /api/connectors` · `GET /api/connectors/google/auth` · `POST /api/connectors/google/code {code}` · `GET /api/connectors/microsoft/auth` · `POST /api/connectors/microsoft/code {code}`

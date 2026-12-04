@@ -107,6 +107,10 @@ export class Store {
     return sortTasks(this.data.tasks.filter((t) => this.canSee(t, caller)));
   }
 
+  listSharedOnNetwork(network) {
+    return sortTasks(this.data.tasks.filter((t) => t.shared && t.network === network));
+  }
+
   createTask(input, caller = { deviceId: 'anon', network: 'local' }) {
     const task = {
       id: crypto.randomUUID(),
