@@ -52,8 +52,9 @@ Transférer ce fichier sur le téléphone (téléchargement, cloud, mail…) et 
 | Gmail | voir ci-dessous | OAuth 2.0 réel (lecture seule) |
 | Outlook Calendar | voir ci-dessous | OAuth 2.0 Microsoft (lecture seule) |
 | Outlook Mail | voir ci-dessous | OAuth 2.0 Microsoft (lecture seule) |
+| Google Calendar (connecteur Mistral) | voir ci-dessous | clé API Mistral (`MISTRAL_API_KEY`) |
 
-Si au moins un connecteur réel (Google et/ou Outlook) est autorisé, la synchro 🔄 agrège **tous** les fournisseurs autorisés (calendriers et/ou mails). Sinon, elle retombe sur les données de démonstration. `POST /api/sync` renvoie désormais `sources: {calendar, mail}` (ex : `google`, `microsoft`, `google+microsoft`, `simulation`) et `warnings` : si un fournisseur autorisé échoue (token expiré, API désactivée…), la synchro le signale explicitement et retombe sur la démonstration pour cette source — plus de repli silencieux.
+Si au moins un connecteur réel (Google, Outlook et/ou Mistral) est autorisé, la synchro 🔄 agrège **tous** les fournisseurs autorisés (calendriers et/ou mails). Sinon, elle retombe sur les données de démonstration. `POST /api/sync` renvoie désormais `sources: {calendar, mail}` (ex : `google`, `microsoft`, `google+microsoft`, `simulation`) et `warnings` : si un fournisseur autorisé échoue (token expiré, API désactivée…), la synchro le signale explicitement et retombe sur la démonstration pour cette source — plus de repli silencieux.
 
 Les connecteurs de démonstration injectent : *Rdv Dentiste Armand*, réunion client, contrôle technique, réunion de parents, rdv banque, un mail de confirmation de **vol Paris – Venise** (détecté comme voyage à venir), un mail de syndic et un devis client avec échéance.
 
@@ -79,6 +80,16 @@ Pour un compte **Outlook.com / Hotmail / Office 365 / Exchange** (Microsoft Grap
 4. **🔄 Synchroniser** : les vrais événements Outlook Calendar et les vrais mails Outlook alimentent les suggestions.
 
 Les tokens sont stockés dans `data/microsoft-tokens.json` (permissions `0600`, ignoré par git). Routes : `GET /api/connectors/microsoft/auth`, `POST /api/connectors/microsoft/code`.
+
+## Connecteur Mistral — Google Calendar via la gateway Mistral
+
+Alternative sans OAuth local : l'app appelle le **connecteur `google_calendar` de Mistral** à travers la gateway des connecteurs (`POST https://api.mistral.ai/v1/connectors/google_calendar/tools/list_events/call`), authentifiée par une clé API Mistral.
+
+1. **Console Mistral** (console.mistral.ai) : créer une **clé API** (section *API keys*) et connecter le connecteur **`google_calendar`** pour ce compte (Studio → Context → Connectors, puis l'onglet *Credentials* / flujo OAuth du calendrier Google cible).
+2. Copier la clé dans `.env` : `MISTRAL_API_KEY=...` (voir `.env.example`), puis relancer `npm start`.
+3. ⚙️ le panneau affiche alors **« Google Calendar (connecteur Mistral) — connecté »** et 🔃 la synchro agrège cette source (`sources.calendar` peut valoir `mistral`, ou `google+mistral`, etc.).
+
+Variables optionnelles : `MISTRAL_API_BASE_URL` (défaut `https://api.mistral.ai`), `MISTRAL_CALENDAR_CONNECTOR` (défaut `google_calendar`). Aucune donnée d'identification Google n'est stockée localement par ce fournisseur : l'autorisation vit dans Mistral. Module : `src/connectors/mistral.js` (`list_events` en lecture, `create_event` pour pousser une tâche vers le calendrier).
 
 ## API (JSON)
 
@@ -114,6 +125,7 @@ src/
     simulated.js       fournisseurs de démonstration (données fraîches à chaque synchro)
     google.js          OAuth 2.0 (auth URL, échange de code, refresh) + API Calendar/Gmail en lecture
     microsoft.js       OAuth 2.0 Microsoft (auth URL, échange de code, refresh) + Microsoft Graph Calendar/Mail en lecture
+    mistral.js         connecteur Mistral google_calendar via la gateway (MISTRAL_API_KEY), tools list_events/create_event
 public/                PWA mobile (HTML/CSS/JS vanilla) : Kanban tactile, panneau 💡, réglages
 test/                  tests node:test (moteur + API)
 ```

@@ -1,5 +1,6 @@
 import * as google from './google.js';
 import * as microsoft from './microsoft.js';
+import * as mistral from './mistral.js';
 import { simulatedEvents, simulatedMessages } from './simulated.js';
 
 export function createConnectorContext({ dataDir }) {
@@ -8,7 +9,9 @@ export function createConnectorContext({ dataDir }) {
 
 function useSimulated(ctx) {
   return process.env.TP_USE_SIMULATED === '1'
-    || !(google.googleAuthorized(ctx.dataDir) || microsoft.microsoftAuthorized(ctx.dataDir));
+    || !(google.googleAuthorized(ctx.dataDir)
+      || microsoft.microsoftAuthorized(ctx.dataDir)
+      || mistral.mistralAuthorized());
 }
 
 export function connectorStatus(ctx) {
@@ -16,6 +19,7 @@ export function connectorStatus(ctx) {
   const googleAuthorized = googleConfigured && google.googleAuthorized(ctx.dataDir);
   const msConfigured = microsoft.microsoftConfigured();
   const msAuthorized = msConfigured && microsoft.microsoftAuthorized(ctx.dataDir);
+  const mistralAuthorized = mistral.mistralAuthorized();
   const simulated = useSimulated(ctx);
   const realEntry = (id, type, label, provider, configured, authorized, scope, envHint) => ({
     id,
@@ -54,6 +58,16 @@ export function connectorStatus(ctx) {
       'Calendars.Read', 'définir MICROSOFT_CLIENT_ID et MICROSOFT_CLIENT_SECRET (voir README)'),
     realEntry('outlook-mail', 'mail', 'Outlook Mail', 'microsoft', msConfigured, msAuthorized,
       'Mail.Read', 'définir MICROSOFT_CLIENT_ID et MICROSOFT_CLIENT_SECRET (voir README)'),
+    {
+      id: 'mistral-google-calendar',
+      type: 'calendar',
+      label: 'Google Calendar (connecteur Mistral)',
+      provider: 'mistral',
+      status: mistralAuthorized ? 'authorized' : 'not-configured',
+      hint: mistralAuthorized
+        ? `connecté via le connecteur ${mistral.calendarConnectorName()}`
+        : 'définir MISTRAL_API_KEY (voir README, section Connecteur Mistral)',
+    },
   ];
 }
 
@@ -79,6 +93,13 @@ async function fetchFromRealProviders(ctx, now, kind) {
         ? microsoft.listMicrosoftCalendarEvents(token, now, ctx.fetchImpl)
         : microsoft.listMicrosoftMailMessages(token, ctx.fetchImpl)),
       source: 'microsoft',
+    },
+    {
+      authorized: kind === 'calendar' && mistral.mistralAuthorized(),
+      label: 'Google Calendar (Mistral)',
+      getToken: async () => null,
+      list: async () => mistral.listMistralCalendarEvents(now, ctx.fetchImpl),
+      source: 'mistral',
     },
   ];
   for (const prov of providers) {
