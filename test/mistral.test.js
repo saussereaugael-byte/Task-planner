@@ -220,3 +220,58 @@ test('API : /api/state expose le connecteur mistral et /api/sync l\u2019utilise'
     gateway.close();
   }
 });
+
+test('listMistralGmailMessages : search_threads in:inbox newer_than:60d, mapping des messages', async () => {
+  const payload = {
+    threads: [
+      { id: 't1', messages: [{ id: 'm1', sender: 'a@b.com', subject: 'Devis', snippet: 'Merci de...' }] },
+      { id: 't2', messages: [{ id: 'm2', sender: 'c@d.com', subject: 'Vol Venise', snippet: 'confirmation' }] },
+    ],
+  };
+  const calls = [];
+  const stub = stubGateway({ content: [{ type: 'text', text: JSON.stringify(payload) }] }, calls);
+  const messages = await mistral.listMistralGmailMessages(stub);
+  assert.equal(calls[0].url, 'https://api.mistral.ai/v1/connectors/gmail/tools/search_threads/call');
+  const args = JSON.parse(calls[0].opts.body).arguments;
+  assert.equal(args.query, 'in:inbox newer_than:60d');
+  assert.deepEqual(messages, [
+    { id: 'm1', from: 'a@b.com', subject: 'Devis', snippet: 'Merci de...' },
+    { id: 'm2', from: 'c@d.com', subject: 'Vol Venise', snippet: 'confirmation' },
+  ]);
+});
+
+test('listMistralOutlookMessages : search_outlook inbox, parsing Subject/From des snippets', async () => {
+  const payload = {
+    results: {
+      k1: { title: null, snippets: ['Subject: Réunion client\nFrom: client@x.fr\nDate: 2026-12-01T10:00:00Z\nBonjour, on se voit mardi ?'], metadata: { message_id: 'MSG1' } },
+      k2: { title: 'Facture', snippets: [], description: 'desc', metadata: { message_id: 'MSG2' } },
+    },
+  };
+  const calls = [];
+  const stub = stubGateway({ content: [{ type: 'text', text: JSON.stringify(payload) }] }, calls);
+  const messages = await mistral.listMistralOutlookMessages(stub);
+  assert.equal(calls[0].url, 'https://api.mistral.ai/v1/connectors/outlook/tools/search_outlook/call');
+  const args = JSON.parse(calls[0].opts.body).arguments;
+  assert.equal(args.folder_id, 'inbox');
+  assert.match(args.after, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(messages[0], { id: 'MSG1', from: 'client@x.fr', subject: 'Réunion client', snippet: 'Bonjour, on se voit mardi ?' });
+  assert.equal(messages[1].subject, 'Facture');
+});
+
+test('la synchro mail agrège les sources mistral-gmail et mistral-outlook', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-mistral-mail-'));
+  const ctx = createConnectorContext({ dataDir });
+  const calls = [];
+  ctx.fetchImpl = async (url, opts) => {
+    calls.push(url);
+    const isGmail = String(url).includes('/connectors/gmail/');
+    const payload = isGmail
+      ? { threads: [{ id: 't1', messages: [{ id: 'm1', sender: 'a@b.com', subject: 'S', snippet: 'x' }] }] }
+      : { results: { k1: { snippets: ['Subject: T\nFrom: f@g.h\nbody'], metadata: { message_id: 'O1' } } } };
+    return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(payload) }] }) };
+  };
+  const { fetchMailMessages } = await import('../src/connectors/index.js');
+  const mail = await fetchMailMessages(ctx, new Date());
+  assert.equal(mail.source, 'mistral-gmail+mistral-outlook');
+  assert.equal(mail.messages.length, 2);
+});

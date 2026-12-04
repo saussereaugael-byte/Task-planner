@@ -46,6 +46,14 @@ export function calendarConnectorName() {
   return process.env.MISTRAL_CALENDAR_CONNECTOR || DEFAULT_CALENDAR_CONNECTOR;
 }
 
+export function gmailConnectorName() {
+  return process.env.MISTRAL_GMAIL_CONNECTOR || 'gmail';
+}
+
+export function outlookConnectorName() {
+  return process.env.MISTRAL_OUTLOOK_CONNECTOR || 'outlook';
+}
+
 export function mistralConfigured(dataDir) {
   return Boolean(apiKey(dataDir));
 }
@@ -72,12 +80,12 @@ function parseToolResult(body) {
   return body;
 }
 
-export async function callCalendarTool(toolName, args, fetchImpl, dataDir) {
+export async function callMistralTool(connectorName, toolName, args, fetchImpl, dataDir) {
   if (!mistralConfigured(dataDir)) {
-    throw new Error('MISTRAL_API_KEY non d\u00e9fini : saisis-la dans R\u00e9glages \u2699\ufe0f ou d\u00e9finis-la dans .env');
+    throw new Error('MISTRAL_API_KEY non défini : saisis-la dans Réglages ⚙️ ou définis-la dans .env');
   }
   const doFetch = fetchImpl || fetch;
-  const url = `${baseUrl()}/v1/connectors/${encodeURIComponent(calendarConnectorName())}/tools/${encodeURIComponent(toolName)}/call`;
+  const url = `${baseUrl()}/v1/connectors/${encodeURIComponent(connectorName)}/tools/${encodeURIComponent(toolName)}/call`;
   const res = await doFetch(url, {
     method: 'POST',
     headers: {
@@ -89,9 +97,13 @@ export async function callCalendarTool(toolName, args, fetchImpl, dataDir) {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     const message = body?.detail || body?.error || body?.message || `HTTP ${res.status}`;
-    throw new Error(`Connecteur Mistral ${calendarConnectorName()}.${toolName} : ${message}`);
+    throw new Error(`Connecteur Mistral ${connectorName}.${toolName} : ${message}`);
   }
   return parseToolResult(body);
+}
+
+export async function callCalendarTool(toolName, args, fetchImpl, dataDir) {
+  return callMistralTool(calendarConnectorName(), toolName, args, fetchImpl, dataDir);
 }
 
 export async function listMistralCalendarEvents(now = new Date(), fetchImpl, dataDir) {
@@ -122,4 +134,53 @@ export async function createMistralCalendarEvent({ summary, description = '', st
     endTime,
     timeZone,
   }, fetchImpl, dataDir);
+}
+
+export async function listMistralGmailMessages(fetchImpl, dataDir) {
+  const data = await callMistralTool(gmailConnectorName(), 'search_threads', {
+    query: 'in:inbox newer_than:60d',
+    pageSize: 25,
+  }, fetchImpl, dataDir);
+  const messages = [];
+  for (const thread of data?.threads || []) {
+    for (const m of thread.messages || []) {
+      messages.push({
+        id: m.id,
+        from: m.sender || '',
+        subject: m.subject || '',
+        snippet: m.snippet || '',
+      });
+    }
+  }
+  return messages.slice(0, 25);
+}
+
+function parseOutlookSnippet(text) {
+  const subject = (text.match(/^Subject:\s*(.+)$/m) || [])[1] || '';
+  const from = (text.match(/^From:\s*(.+)$/m) || [])[1] || '';
+  return {
+    subject: subject.trim(),
+    from: from.trim(),
+    snippet: text.replace(/^(Subject|From|To|Date):.*$/gm, '').trim().slice(0, 500),
+  };
+}
+
+export async function listMistralOutlookMessages(fetchImpl, dataDir) {
+  const after = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+  const data = await callMistralTool(outlookConnectorName(), 'search_outlook', {
+    folder_id: 'inbox',
+    after,
+    limit: 25,
+  }, fetchImpl, dataDir);
+  const results = data?.results || {};
+  const items = Array.isArray(results) ? results : Object.values(results);
+  return items.map((r) => {
+    const parsed = parseOutlookSnippet((r.snippets || []).join('\n') || r.description || '');
+    return {
+      id: r.metadata?.message_id,
+      from: parsed.from,
+      subject: r.title || parsed.subject,
+      snippet: parsed.snippet,
+    };
+  }).filter((m) => m.id);
 }

@@ -53,6 +53,8 @@ Transférer ce fichier sur le téléphone (téléchargement, cloud, mail…) et 
 | Outlook Calendar | voir ci-dessous | OAuth 2.0 Microsoft (lecture seule) |
 | Outlook Mail | voir ci-dessous | OAuth 2.0 Microsoft (lecture seule) |
 | Google Calendar (connecteur Mistral) | voir ci-dessous | clé API Mistral (`MISTRAL_API_KEY`) |
+| Gmail (connecteur Mistral) | voir ci-dessous | idem — connecteur `gmail` connecté dans Studio |
+| Outlook Mail (connecteur Mistral) | voir ci-dessous | idem — connecteur `outlook` connecté dans Studio |
 
 Si au moins un connecteur réel (Google, Outlook et/ou Mistral) est autorisé, la synchro 🔄 agrège **tous** les fournisseurs autorisés (calendriers et/ou mails). Sinon, elle retombe sur les données de démonstration. `POST /api/sync` renvoie désormais `sources: {calendar, mail}` (ex : `google`, `microsoft`, `google+microsoft`, `simulation`) et `warnings` : si un fournisseur autorisé échoue (token expiré, API désactivée…), la synchro le signale explicitement et retombe sur la démonstration pour cette source — plus de repli silencieux.
 
@@ -89,7 +91,7 @@ Alternative sans OAuth local : l'app appelle le **connecteur `google_calendar` d
 2. Saisir la clé **dans l'app** : ⚙️ → « Google Calendar (connecteur Mistral) — clé API Mistral » → champ + **Enregistrer** (route `PUT /api/connectors/mistral/key`). La clé est stockée uniquement sur le serveur dans `data/mistral-key.json` (permissions `0600`, ignoré par git). Alternative : `MISTRAL_API_KEY=...` dans `.env` (voir `.env.example`), prioritaire sur la clé saisie dans l'app ; `DELETE /api/connectors/mistral/key` pour la supprimer.
 3. ⚙️ le panneau affiche alors **« Google Calendar (connecteur Mistral) — connecté »** et 🔃 la synchro agrège cette source (`sources.calendar` peut valoir `mistral`, ou `google+mistral`, etc.).
 
-Variables optionnelles : `MISTRAL_API_BASE_URL` (défaut `https://api.mistral.ai`), `MISTRAL_CALENDAR_CONNECTOR` (défaut `google_calendar`). Aucune donnée d'identification Google n'est stockée localement par ce fournisseur : l'autorisation vit dans Mistral. Module : `src/connectors/mistral.js` (`list_events` en lecture, `create_event` pour pousser une tâche vers le calendrier).
+Variables optionnelles : `MISTRAL_API_BASE_URL` (défaut `https://api.mistral.ai`), `MISTRAL_CALENDAR_CONNECTOR` (défaut `google_calendar`), `MISTRAL_GMAIL_CONNECTOR` (défaut `gmail`), `MISTRAL_OUTLOOK_CONNECTOR` (défaut `outlook`). Aucune donnée d'identification Google n'est stockée localement par ce fournisseur : l'autorisation vit dans Mistral. Module : `src/connectors/mistral.js` — calendrier : `list_events` (lecture) et `create_event` (pousser une tâche) ; mail : `search_threads` (Gmail, `in:inbox newer_than:60d`) et `search_outlook` (Outlook, dossier `inbox`, 60 derniers jours) alimentent les suggestions 💡 au même titre que Gmail/Outlook en OAuth direct (`sources.mail` : `mistral-gmail+mistral-outlook`).
 
 ## API (JSON)
 
