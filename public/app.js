@@ -349,36 +349,6 @@ function openTaskModal(task = null) {
   });
 }
 
-const PROVIDERS = {
-  google: { label: 'Google', scopes: 'calendar.readonly + gmail.readonly', title: 'Google Calendar &amp; Gmail' },
-  microsoft: { label: 'Outlook', scopes: 'Calendars.Read + Mail.Read', title: 'Outlook Calendar &amp; Outlook Mail' },
-};
-
-function providerStatusText(provider) {
-  const c = (state.connectors || []).find((x) => x.provider === provider);
-  if (!c) return '';
-  if (c.status === 'authorized') return `✅ Connecté (${PROVIDERS[provider].scopes})`;
-  if (c.status === 'awaiting-auth') return '⏳ Client OAuth configuré — autorisation en attente';
-  return `⚠️ Non configuré : définis les identifiants ${provider === 'google' ? 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET' : 'MICROSOFT_CLIENT_ID / MICROSOFT_CLIENT_SECRET'} (voir README)`;
-}
-
-function providerBlock(provider) {
-  const p = PROVIDERS[provider];
-  return `
-    <div class="field">
-      <label>${p.title} (lecture seule)</label>
-      <div id="${provider}-status" style="font-size:0.8rem;color:var(--muted);margin-bottom:6px">${providerStatusText(provider)}</div>
-      <div class="row" style="margin-bottom:6px">
-        <button class="btn btn-ghost" id="btn-${provider}-auth">🔗 Autoriser ${p.label} sur cet appareil</button>
-      </div>
-      <div class="row">
-        <input id="${provider}-code" placeholder="ou coller ici le ?code=… (autre appareil)" style="flex:1;background:var(--panel-2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px;font-size:0.8rem">
-        <button class="btn btn-primary" id="btn-${provider}-code">Enregistrer</button>
-      </div>
-      <small style="color:var(--muted)">L'URL d'autorisation doit être ouverte dans le navigateur du même appareil que le serveur (callback 127.0.0.1). Sinon, colle le code.</small>
-    </div>`;
-}
-
 function mistralBlock() {
   const c = (state.connectors || []).find((x) => x.provider === 'mistral');
   const status = c && c.status === 'authorized' ? '\u2705 Connect\u00e9' : '\u26a0\ufe0f Non configur\u00e9';
@@ -408,8 +378,6 @@ function openSettingsModal() {
       <button class="btn btn-ghost" id="s-cancel">Annuler</button>
       <button class="btn btn-primary" id="s-save">Enregistrer</button>
     </div>
-    ${providerBlock('google')}
-    ${providerBlock('microsoft')}
     ${mistralBlock()}
     <ul class="connectors">
       <strong>Appareils sur ce réseau (${esc(state.me?.network || '')})</strong>
@@ -422,29 +390,6 @@ function openSettingsModal() {
     ${state.lastSync ? `<p style="color:var(--muted);font-size:0.75rem">Dernière synchronisation : ${new Date(state.lastSync).toLocaleString('fr-FR')}</p>` : ''}
   `);
   modal.querySelector('#s-cancel').addEventListener('click', closeModal);
-  for (const provider of Object.keys(PROVIDERS)) {
-    modal.querySelector(`#btn-${provider}-auth`).addEventListener('click', async () => {
-      try {
-        const r = await api(`/api/connectors/${provider}/auth`);
-        window.open(r.url, '_blank');
-        toast(`Autorise ${PROVIDERS[provider].label} dans l’onglet ouvert, puis reviens ici et fais 🔄`);
-      } catch (err) {
-        alert(err.message);
-      }
-    });
-    modal.querySelector(`#btn-${provider}-code`).addEventListener('click', async () => {
-      const code = modal.querySelector(`#${provider}-code`).value.trim();
-      try {
-        await api(`/api/connectors/${provider}/code`, { method: 'POST', body: JSON.stringify({ code }) });
-        toast(`✅ ${PROVIDERS[provider].label} connecté`);
-        closeModal();
-        await refresh();
-        await syncNow();
-      } catch (err) {
-        alert(err.message);
-      }
-    });
-  }
   modal.querySelector('#btn-mistral-key').addEventListener('click', async () => {
     const key = modal.querySelector('#mistral-key').value.trim();
     try {
