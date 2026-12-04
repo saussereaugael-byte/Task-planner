@@ -211,7 +211,7 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
     req.on('close', () => sseClients.delete(client));
   }
 
-  async function sync(caller) {
+  async function sync(caller, { fromDevice } = {}) {
     const now = new Date();
     const cal = await fetchCalendarEvents(ctx, now);
     const mail = await fetchMailMessages(ctx, now);
@@ -223,7 +223,7 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
     });
     const added = store.upsertSuggestions(suggestions);
     store.markSynced();
-    broadcast(caller.network, { type: 'sync', added, at: now.toISOString() });
+    broadcast(caller.network, { type: 'sync', added, from: fromDevice || caller.deviceId, at: now.toISOString() });
     return {
       added,
       pending: store.listSuggestions('pending').length,
@@ -321,7 +321,20 @@ export function createServer({ dataDir = DATA_DIR, publicDir = PUBLIC_DIR } = {}
       }
 
       if (p === '/api/sync' && req.method === 'POST') {
-        return sendJson(res, 200, await sync(caller));
+        const body = await readBody(req);
+        const fromDevice = body && typeof body.device === 'string' && body.device.trim() ? body.device.trim() : null;
+        return sendJson(res, 200, await sync(caller, { fromDevice }));
+      }
+
+      if (p === '/api/tasks/push-shared' && req.method === 'POST') {
+        const shared = store.listSharedOnNetwork(caller.network);
+        broadcast(caller.network, {
+          type: 'push-shared',
+          from: caller.deviceId,
+          taskIds: shared.map((t) => t.id),
+          at: new Date().toISOString(),
+        });
+        return sendJson(res, 200, { sent: shared.length, taskIds: shared.map((t) => t.id), from: caller.deviceId });
       }
 
       if (p === '/api/tasks' && req.method === 'POST') {
